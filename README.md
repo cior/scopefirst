@@ -16,11 +16,19 @@ Open `scopefirst-ui.html` in a browser. It is a self-contained offline document.
 
 ## Resume a project offline
 
-Open **Save or open a project** and choose **Save project** to download `scopefirst-project.json`. You can save an incomplete intake. If a scope is visible, the file includes your edits to it. Save before changing intake answers or creating a new scope, since either action clears or replaces the current draft.
+Open **Save or open a project** and choose **Save project** to download `scopefirst-project.json`. You can save an incomplete intake. If you have a current scope, the file includes your edits to it.
 
-**The JSON file stores private change notes in plain text**, even when the notes are hidden while you revise the scope. It also includes all intake answers and the visible scope. Store it securely like any other client document. To share only the outline, review it and use **Download Markdown** or **Download HTML**.
+**The JSON file stores private change notes in plain text**, even when the notes are hidden while you revise the scope. It also includes all intake answers and the current scope. Store it securely like any other client document. To share only the outline, review it and use **Download Markdown** or **Download HTML**.
 
 To resume, choose **Open project…**, select the JSON file, then choose **Replace current work** or **Cancel**. Scopefirst checks the file format and the 2 MiB limit before offering to replace anything. It refreshes the client questions from your answers. Use **Draft change message** to regenerate a message from your restored notes.
+
+## Reuse wording after an intake change
+
+Suppose you edited the scope to clarify a handoff and the client changes the deadline. Update **Timing** and choose **Create scope**. The new outline uses the new deadline. Open **Previous scope** to select the handoff wording and paste it into the new outline. **Copy previous scope** copies the entire earlier draft.
+
+The page keeps one previous draft when you revise intake answers or regenerate a scope. It keeps edited or reopened drafts, so regenerating untouched outlines won't displace your edits. The previous draft stays in the tab and is excluded from project files, Markdown and HTML exports.
+
+Save your work before changing the client, studio or project name. Changing any of those names, replacing the project or reloading the page clears both drafts. **Clear previous scope** removes only the earlier draft.
 
 ## Follow up on missing details
 

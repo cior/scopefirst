@@ -98,6 +98,87 @@ function projectFiles({window, get}) {
 
 for (const standalone of [false, true]) {
   const page = standalone ? 'offline bundle' : 'source page';
+  test(`${page} keeps edited wording available through repeated intake changes without exporting it`, async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {save} = projectFiles(ui);
+    const previous = get('previous');
+    const output = get('previous-output');
+    const create = () => get('form').requestSubmit();
+    for (const [key, value] of Object.entries(sample)) fill(key, value);
+    create();
+    fill('timing', 'April');
+    assert.ok(previous.hidden);
+    create();
+    const edited = get('scope-output').value + '\n  Handoff by noon <em>local time</em>  ';
+    fill('scope-output', edited);
+    fill('timing', 'May');
+    fill('included', '');
+    create();
+    assert.match(get('form-status').textContent, /required/);
+    assert.ok(get('results').hidden);
+    assert.ok(!previous.hidden && previous.open && output.readOnly);
+    assert.equal(output.value, edited);
+    assert.doesNotMatch((await save()).text, /Handoff by noon/);
+    fill('included', 'Landing page');
+    create();
+    fill('timing', 'June');
+    create();
+    assert.equal(output.value, edited);
+    assert.match(get('scope-output').value, /June/);
+    for (const id of ['save-project', 'download', 'download-html']) {
+      const {text} = await save(id);
+      assert.match(text, /June/);
+      assert.doesNotMatch(text, /Handoff by noon|April/);
+    }
+    get('copy-previous').click();
+    assert.equal(output.selectionEnd - output.selectionStart, edited.length);
+    let copied;
+    Object.defineProperty(window.navigator, 'clipboard', {value: {writeText: async text => { copied = text; }}});
+    get('copy-previous').click();
+    assert.equal(copied, edited);
+    get('copy-scope').click();
+    assert.equal(copied, get('scope-output').value);
+    fill('scope-output', 'Updated wording');
+    create();
+    assert.equal(output.value, 'Updated wording');
+    get('clear-previous').click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.ok(previous.hidden);
+    assert.equal(output.value, '');
+    assert.equal(get('previous-status').textContent, '');
+    assert.match(get('scope-output').value, /June/);
+  });
+
+  test(`${page} isolates earlier drafts when opening projects and changing names`, async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {save, open} = projectFiles(ui);
+    for (const [key, value] of Object.entries(sample)) fill(key, value);
+    get('form').requestSubmit();
+    fill('scope-output', 'Saved wording');
+    const file = await save();
+    fill('scope-output', 'Later wording');
+    fill('timing', 'May');
+    await open(file.text);
+    get('cancel-project').click();
+    assert.equal(get('previous-output').value, 'Later wording');
+    await open(file.text);
+    get('replace-project').click();
+    assert.ok(get('previous').hidden);
+    assert.equal(get('previous-output').value, '');
+    fill('price', 'Fixed fee');
+    assert.equal(get('previous-output').value, 'Saved wording');
+    for (const key of ['client', 'provider', 'project']) {
+      get('form').requestSubmit();
+      fill('scope-output', 'Revised wording');
+      fill(key, 'New name');
+      assert.ok(get('previous').hidden && get('results').hidden);
+      assert.equal(get('previous-output').value, '');
+      assert.equal(get('scope-output').value, '');
+    }
+  });
+
   test(`client questions in the ${page} work before scope creation`, async t => {
     const {window, get, fill} = await openUi(t, standalone);
     const output = get('question-output');

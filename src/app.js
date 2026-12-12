@@ -18,7 +18,10 @@
   updateQuestions();
   form.addEventListener('input', () => updateQuestions());
   get('copy-questions').addEventListener('click', () => copy(get('question-output'), get('question-status')));
-  function showScope(draft) {
+  // A reopened draft may already contain manual edits.
+  let generatedDraft = null;
+  function showScope(draft, {reopened = false} = {}) {
+    generatedDraft = reopened ? null : draft;
     get('scope-output').value = draft ?? '';
     get('results').hidden = draft === null;
     get('empty').hidden = draft !== null;
@@ -27,11 +30,39 @@
     get('form-status').textContent = '';
     get('action-status').textContent = '';
   }
-  form.addEventListener('input', () => showScope(null));
+  const previous = get('previous');
+  const previousOutput = get('previous-output');
+  const previousStatus = get('previous-status');
+  function clearPrevious() {
+    previous.hidden = true;
+    previous.open = false;
+    previousOutput.value = '';
+    previousStatus.textContent = '';
+  }
+  function keepEdits(nextDraft) {
+    const current = get('scope-output').value;
+    if (!current.trim() || current === generatedDraft || current === nextDraft) return;
+    previousOutput.value = current;
+    previousStatus.textContent = '';
+    previous.hidden = false;
+    previous.open = true;
+  }
+  get('copy-previous').addEventListener('click', () => copy(previousOutput, previousStatus));
+  get('clear-previous').addEventListener('click', () => {
+    clearPrevious();
+    (get('results').hidden ? form.querySelector('[type=submit]') : get('scope-output')).focus();
+  });
+  form.addEventListener('input', event => {
+    if (['client', 'provider', 'project'].includes(event.target.id)) clearPrevious();
+    else keepEdits(null);
+    showScope(null);
+  });
   form.addEventListener('submit', event => {
     event.preventDefault();
     try {
-      showScope(Scopebox.scope(values()));
+      const draft = Scopebox.scope(values());
+      keepEdits(draft);
+      showScope(draft);
       get('action-status').textContent = 'Your draft is ready to review.';
     }
     catch (error) { get('form-status').textContent = error.message; }
@@ -133,8 +164,9 @@
   get('cancel-project').addEventListener('click', () => resetProjectPrompt('Your work is unchanged.'));
   get('replace-project').addEventListener('click', () => {
     if (!pending) return;
+    clearPrevious();
     for (const id of fields) get(id).value = pending.fields[id];
-    showScope(pending.draft);
+    showScope(pending.draft, {reopened: true});
     updateQuestions(true);
     resetProjectPrompt('Project opened. Review all details before sharing.');
   });
