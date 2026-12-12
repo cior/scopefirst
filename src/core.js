@@ -67,9 +67,16 @@ function firstScopeOverlap(input) {
     }
     return null;
 }
+function draftPlaceholders(draft) {
+    // Match inside sentences, but leave ordinary phrases like "to agree on dates" alone.
+    return draft.matchAll(/(?<![\p{L}\p{M}\p{N}_])(?:tbd|tbc|to[ \t]+be[ \t]+(?:agreed|confirmed|decided|determined)|to[ \t]+agree(?=\.?[ \t]*$))(?![\p{L}\p{M}\p{N}_])/gimu);
+}
 function firstDraftOverlap(draft) {
+    return draftOverlaps(draft).next().value ?? null;
+}
+function* draftOverlaps(draft) {
     if (!/^##[ \t]+not included[ \t]*$/im.test(draft))
-        return null;
+        return;
     // Scan both sides independently so sections can be moved or repeated.
     function* items(excluded) {
         let section = '';
@@ -102,13 +109,12 @@ function firstDraftOverlap(draft) {
             sources.set(key, line);
     }
     if (!sources.size)
-        return null;
+        return;
     for (const { key, label, line } of items(true)) {
         const source = sources.get(key);
         if (source)
-            return { label, source, excluded: line };
+            yield { label, source, excluded: line };
     }
-    return null;
 }
 function intakeQuestions(input) {
     const prompts = [
@@ -254,5 +260,5 @@ ${blocks.join('\n')}
 }
 const checklist = ['Confirm the project goal and intended audience.', 'List deliverables and explicit exclusions.', 'Identify stakeholders and existing assets.', 'Agree a launch window and any revision cap.', 'Record assumptions, pricing, and how change requests are handled.', 'Review the editable outline together before work begins.'];
 
-globalThis.Scopebox = Object.freeze({scope, changeMessage, renderHtml, intakeQuestions, firstScopeOverlap, firstDraftOverlap, projectSpec, parseProject});
+globalThis.Scopebox = Object.freeze({scope, changeMessage, renderHtml, intakeQuestions, firstScopeOverlap, firstDraftOverlap, draftPlaceholders, projectSpec, parseProject});
 })();

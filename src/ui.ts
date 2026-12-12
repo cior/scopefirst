@@ -1,9 +1,9 @@
 import { assets } from './assets.generated.js';
-import {clean,inline,bullets,normalize,scope,changeMessage,renderHtml,intakeQuestions,isPlaceholder,overlapKey,firstScopeOverlap,firstDraftOverlap,projectSpec,parseProject} from './core.js';
+import {clean,inline,bullets,normalize,scope,changeMessage,renderHtml,intakeQuestions,isPlaceholder,overlapKey,firstScopeOverlap,firstDraftOverlap,draftOverlaps,draftPlaceholders,projectSpec,parseProject} from './core.js';
 export function buildUi():string {
  let page=assets.template;const css=assets.css;const app=assets.app;
- const helpers = [clean, inline, bullets, normalize, isPlaceholder, overlapKey];
- const api = {scope, changeMessage, renderHtml, intakeQuestions, firstScopeOverlap, firstDraftOverlap, projectSpec, parseProject};
+ const helpers = [clean, inline, bullets, normalize, isPlaceholder, overlapKey, draftOverlaps];
+ const api = {scope, changeMessage, renderHtml, intakeQuestions, firstScopeOverlap, firstDraftOverlap, draftPlaceholders, projectSpec, parseProject};
  const declarations = [...helpers, ...Object.values(api)].map(fn => fn.toString()).join('\n');
  const code = `const Scopebox = (() => {\n${declarations}\nreturn {${Object.keys(api).join(',')}};\n})();\n${app}`;
  page=page.replace("default-src 'self'; connect-src 'none'; img-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'");

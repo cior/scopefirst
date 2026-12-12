@@ -999,3 +999,104 @@ test('CLI export rejects unusable projects without writing output or echoing pro
   assert.match(run('export').stderr, /--project is required/);
   assert.match(run('export', '--project', input, '--format', 'pdf').stderr, /md or html/);
 });
+
+test('CLI review lists each conflicting exclusion and counts placeholders without printing draft text', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-review-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const file = path.join(temp, 'draft.md');
+  const draft = ['\uFEFF## Not included', '- Private page', '• LOGO', '', '## Deliverables', '- Logo',
+    '## Included work', '* Private   page', '- Logo', 'Travel TBD, dates TBC', 'Fee to agree.',
+    'Plan to agree on dates', 'éTBD TBC_1', '[List exclusions]', '[Site](example.md)'].join('\r\n');
+  fs.writeFileSync(file, draft);
+  const args = ['review', '--markdown', file];
+  const result = run(...args, '--format', 'json');
+  assert.equal(result.status, 1, result.stderr);
+  assert.equal(result.stderr, '');
+  assert.deepEqual(JSON.parse(result.stdout), {findings: [
+    {kind: 'overlap', line: 2, includedLine: 8},
+    {kind: 'overlap', line: 3, includedLine: 6},
+    {kind: 'placeholder', line: 10, count: 2},
+    {kind: 'placeholder', line: 11, count: 1},
+    {kind: 'preset', line: 14},
+  ]});
+  const report = run(...args);
+  assert.equal(report.status, 1, report.stderr);
+  assert.match(report.stdout, /Line 2 .*included on line 8/);
+  assert.match(report.stdout, /Line 10 .*2 possible placeholders/);
+  assert.match(report.stdout, /Line 14 .*preset prompt/);
+  assert.doesNotMatch(report.stdout, /Private|Logo|Travel|Fee|exclusions/i);
+  assert.equal(fs.readFileSync(file, 'utf8'), draft);
+});
+
+test('CLI review flags all six untouched prompts in each outline preset', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-prompts-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  for (const preset of ['website', 'webapp', 'retainer', 'audit']) {
+    const file = path.join(temp, preset + '.md');
+    const outline = run('outline', '--preset', preset, '--agency', 'Studio', '--client', 'Example', '--out', file);
+    assert.equal(outline.status, 0, outline.stderr);
+    const result = run('review', '--markdown', file, '--format', 'json');
+    assert.equal(result.status, 1, result.stderr);
+    const {findings} = JSON.parse(result.stdout);
+    assert.equal(findings.length, 6);
+    assert.ok(findings.every(finding => finding.kind === 'preset'));
+    const lines = fs.readFileSync(file, 'utf8').split('\n');
+    for (const {line} of findings) assert.ok(lines[line - 1].includes('\\['));
+  }
+});
+
+test('CLI review checks only the edited project draft and keeps intake answers and notes private', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-review-project-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const ui = await openUi(t, true);
+  const {save} = projectFiles(ui);
+  const file = path.join(temp, 'project.json');
+  const args = ['review', '--project', file, '--format', 'json'];
+  ui.fill('change', 'Internal note TBD');
+  ui.fill('price', 'TBC');
+  fs.writeFileSync(file, (await save()).text);
+  assert.equal(run(...args).status, 2);
+  for (const [id, value] of Object.entries(sample)) ui.fill(id, value);
+  ui.fill('change', 'Internal note TBD');
+  ui.get('form').requestSubmit();
+  ui.fill('scope-output', '# Revised scope\nPrivate details to be confirmed');
+  fs.writeFileSync(file, (await save()).text);
+  const result = run(...args);
+  assert.equal(result.status, 1, result.stderr);
+  assert.equal(result.stderr, '');
+  assert.deepEqual(JSON.parse(result.stdout), {findings: [{kind: 'placeholder', line: 2, count: 1}]});
+  ui.fill('scope-output', scope(sample));
+  const saved = (await save()).text;
+  assert.match(saved, /Internal note TBD/);
+  assert.match(saved, /TBC/);
+  fs.writeFileSync(file, saved);
+  const clean = run(...args);
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.deepEqual(JSON.parse(clean.stdout), {findings: []});
+  assert.equal(fs.readFileSync(file, 'utf8'), saved);
+  const wrongMode = run('review', '--markdown', file);
+  assert.equal(wrongMode.status, 2);
+  assert.match(wrongMode.stderr, /--project/);
+  assert.doesNotMatch(wrongMode.stderr, /Internal note/);
+});
+
+test('CLI review distinguishes bad inputs from findings and a clean draft', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-review-invalid-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const file = path.join(temp, 'scope.md');
+  for (const args of [[], ['--markdown', temp], ['--project', file, '--markdown', file],
+    ['--markdown', file, '--format', 'html'], ['--markdown', file, '--out', file]]) {
+    assert.equal(run('review', ...args).status, 2);
+  }
+  for (const source of ['  \n', 'Private\0text', Buffer.from([0xff]), 'é'.repeat(1024 * 1024 + 1), renderHtml('Private')]) {
+    fs.writeFileSync(file, source);
+    const result = run('review', '--markdown', file);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.doesNotMatch(result.stderr, /Private/);
+  }
+  fs.writeFileSync(file, scope(sample));
+  const clean = run('review', '--markdown', file);
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.match(clean.stdout, /No matching/);
+});

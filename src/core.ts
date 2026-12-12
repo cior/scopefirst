@@ -57,8 +57,17 @@ export function firstScopeOverlap(input: Input) {
   return null;
 }
 
+export function draftPlaceholders(draft: string) {
+  // Match inside sentences, but leave ordinary phrases like "to agree on dates" alone.
+  return draft.matchAll(/(?<![\p{L}\p{M}\p{N}_])(?:tbd|tbc|to[ \t]+be[ \t]+(?:agreed|confirmed|decided|determined)|to[ \t]+agree(?=\.?[ \t]*$))(?![\p{L}\p{M}\p{N}_])/gimu);
+}
+
 export function firstDraftOverlap(draft: string) {
-  if (!/^##[ \t]+not included[ \t]*$/im.test(draft)) return null;
+  return draftOverlaps(draft).next().value ?? null;
+}
+
+export function* draftOverlaps(draft: string) {
+  if (!/^##[ \t]+not included[ \t]*$/im.test(draft)) return;
   type Line = {section: string, start: number, end: number, number: number};
   // Scan both sides independently so sections can be moved or repeated.
   function* items(excluded: boolean) {
@@ -87,12 +96,11 @@ export function firstDraftOverlap(draft: string) {
   for (const {key, line} of items(false)) {
     if (!sources.has(key)) sources.set(key, line);
   }
-  if (!sources.size) return null;
+  if (!sources.size) return;
   for (const {key, label, line} of items(true)) {
     const source = sources.get(key);
-    if (source) return {label, source, excluded: line};
+    if (source) yield {label, source, excluded: line};
   }
-  return null;
 }
 
 export function intakeQuestions(input: Input): string[] {

@@ -61,11 +61,9 @@
   }
   get('select-source').addEventListener('click', () => selectDraftItem('source'));
   get('select-exclusion').addEventListener('click', () => selectDraftItem('excluded'));
-  // Match inside sentences, but leave ordinary phrases like "to agree on dates" alone.
-  const placeholder = /(?<![\p{L}\p{M}\p{N}_])(?:tbd|tbc|to[ \t]+be[ \t]+(?:agreed|confirmed|decided|determined)|to[ \t]+agree(?=\.?[ \t]*$))(?![\p{L}\p{M}\p{N}_])/gimu;
   function updatePlaceholders() {
     let count = 0;
-    for (const match of scopeOutput.value.matchAll(placeholder)) count++;
+    for (const match of Scopebox.draftPlaceholders(scopeOutput.value)) count++;
     const label = count === 1 ? '1 possible placeholder' : count + ' possible placeholders';
     const status = get('placeholder-count');
     get('placeholder-review').hidden = count === 0;
@@ -75,7 +73,7 @@
   get('next-placeholder').addEventListener('click', () => {
     const from = scopeOutput.selectionEnd;
     let target;
-    for (const match of scopeOutput.value.matchAll(placeholder)) {
+    for (const match of Scopebox.draftPlaceholders(scopeOutput.value)) {
       target ??= match;
       if (match.index >= from) {
         target = match;

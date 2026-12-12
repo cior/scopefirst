@@ -86,6 +86,21 @@ The page checks ten intake topics for blanks and whole-field placeholders such a
 
 ## CLI
 
+### Review a draft before sharing
+
+Run `review` on the Markdown you plan to send or on the edited draft inside a saved project. The file stays unchanged. The report gives line numbers without quoting the draft. For projects, the check ignores intake answers and private change notes.
+
+```sh
+node dist/cli.js review --markdown scope.md
+node dist/cli.js review --project scopefirst-project.json --format json
+```
+
+For example, if line 8 includes a logo and line 14 excludes the same item, the report says `Line 14 — Excluded item also included on line 8`. It lists each conflicting exclusion with its first matching inclusion, counts possible placeholders like `TBD` per line and flags lines with unchanged bracketed prompts from any `outline` preset.
+
+Use one UTF-8 file up to 2 MiB with a nonblank draft. Line numbers start at 1 in the draft. The default output is text. JSON returns a `findings` array with a `kind` and `line` per finding. A `placeholder` adds `count`, an `overlap` adds `includedLine` and a `preset` marks an unchanged prompt.
+
+The command exits with `0` for no matches, `1` for findings and `2` for an input or command error. Review the wording yourself even after a clean result. The same heading and bullet rules as the offline page apply, so paraphrases, renamed sections and partially rewritten prompts can slip through.
+
 ### Export an edited scope from a saved project
 
 After **Save project**, use the JSON file to produce the same Markdown or printable HTML as the offline page. For example, if you removed a price from the draft, exporting keeps that edit even when the intake still contains the price.
