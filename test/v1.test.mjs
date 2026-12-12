@@ -470,6 +470,86 @@ for (const standalone of [false, true]) {
     assert.equal(get('question-count').textContent, '8 open');
   });
 
+  test(`${page} fills only previewed blanks and keeps edited wording and change notes`, async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {save, open} = projectFiles(ui);
+    const defaults = {
+      included: 'Different work', revisions: 'Three rounds', excluded: 'Logo',
+      deliverables: '  Online ordering\n<em>Layouts</em>  ', assumptions: 'Copy supplied',
+    };
+    for (const [id, value] of Object.entries(defaults)) {
+      fill(id, value);
+      get('reuse-' + id).click();
+    }
+    const template = await save('save-template');
+    const current = {...sample, revisions: 'TBD', deliverables: '   ', assumptions: '',
+      timing: '', price: '', fee: 'Private quote'};
+    for (const [id, value] of Object.entries(current)) fill(id, value);
+    get('form').requestSubmit();
+    fill('scope-output', 'Edited outline');
+    get('make-change').click();
+    await open(template.text);
+    assert.ok(!get('template-fill').hidden && !get('fill-blanks').hidden);
+    assert.match(get('fill-summary').textContent, /What’s included\?.*Not included.*Revision cap/);
+    const preview = get('fill-preview');
+    assert.deepEqual([...preview.querySelectorAll('pre')].map(el => el.textContent),
+      [defaults.deliverables, defaults.assumptions]);
+    assert.equal(preview.querySelector('em'), null);
+    assert.equal(get('deliverables').value, '   ');
+    assert.equal(get('scope-output').value, 'Edited outline');
+    get('fill-blanks').click();
+    assert.ok(get('project-confirm').hidden && get('results').hidden && get('change-result').hidden);
+    assert.equal(preview.textContent, '');
+    assert.equal(get('previous-output').value, 'Edited outline');
+    assert.equal(get('question-count').textContent, '3 open');
+    assert.ok(!get('overlap').hidden);
+    const applied = await save();
+    assert.deepEqual(JSON.parse(applied.text).fields, {...current,
+      deliverables: defaults.deliverables, assumptions: defaults.assumptions});
+    assert.equal(JSON.parse(applied.text).draft, null);
+    get('form').requestSubmit();
+    assert.match(get('scope-output').value, /Copy supplied/);
+    assert.doesNotMatch(get('scope-output').value, /Private quote|Different work|Three rounds/);
+    await open(template.text);
+    assert.match(get('fill-summary').textContent, /No matching blanks/);
+    assert.ok(get('fill-blanks').hidden);
+    get('fill-blanks').click();
+    assert.ok(!get('results').hidden);
+  });
+
+  test(`${page} drops canceled or stale fills and excludes projects with other data`, async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {save, open} = projectFiles(ui);
+    const template = JSON.parse((await save()).text);
+    template.fields.included = 'Standard work';
+    template.fields.revisions = 'Two rounds';
+    for (const extra of [{client: 'Another client'}, {change: 'Private note'}, {price: 'TBD'}]) {
+      await open(JSON.stringify({...template, fields: {...template.fields, ...extra}}));
+      assert.ok(!get('project-confirm').hidden && get('template-fill').hidden);
+      get('fill-blanks').click();
+      assert.equal(get('included').value, '');
+    }
+    await open(JSON.stringify({...template, draft: 'Saved draft'}));
+    assert.ok(get('template-fill').hidden);
+    await open(JSON.stringify(template));
+    get('cancel-project').click();
+    assert.equal(get('fill-preview').textContent, '');
+    get('fill-blanks').click();
+    assert.equal(get('included').value, '');
+    await open(JSON.stringify(template));
+    fill('revisions', 'One round');
+    assert.ok(get('project-confirm').hidden);
+    get('fill-blanks').click();
+    get('replace-project').click();
+    assert.equal(get('included').value, '');
+    await open(JSON.stringify(template));
+    get('fill-blanks').click();
+    assert.equal(get('included').value, 'Standard work');
+    assert.equal(get('revisions').value, 'One round');
+  });
+
   test(`${page} requires fresh template selections after edits and enforces the project file limit`, async t => {
     const ui = await openUi(t, standalone);
     const {get, fill} = ui;

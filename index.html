@@ -10,13 +10,21 @@
   <input type="file" id="project-file" accept=".json,application/json" hidden>
   <p id="project-status" role="status"></p>
   <div id="project-confirm" hidden>
-    <button type="button" class="secondary" id="replace-project" aria-describedby="project-status">Replace current work</button>
+    <div id="template-fill" hidden>
+      <strong>Use this template in the current project</strong>
+      <p id="fill-summary"></p>
+      <div id="fill-preview"></div>
+      <p id="fill-hint">Filling blanks keeps your other answers and change notes. Create the scope again afterward. An edited or reopened draft moves to Previous scope, replacing any earlier draft.</p>
+      <button type="button" class="secondary" id="fill-blanks" aria-describedby="fill-summary fill-hint">Fill blank answers</button>
+    </div>
+    <p id="replace-hint">Replacing current work clears all current answers, drafts and change notes. Save your work first if you need it.</p>
+    <button type="button" class="secondary" id="replace-project" aria-describedby="project-status replace-hint">Replace current work</button>
     <button type="button" class="link" id="cancel-project">Cancel</button>
   </div>
 </details>
 <details class="projects" id="template">
   <summary>Save a reusable template</summary>
-  <p>Fill in the project details below, then choose which answers to reuse. Only fields with text are available. Open the template later with <strong>Open project…</strong>.</p>
+  <p>Fill in the project details below, then choose which answers to reuse. Only fields with text are available. Use <strong>Open project…</strong> later to fill blank answers from the template or start fresh.</p>
   <p id="template-hint">Review the selected text for client details. The file keeps this wording in plain text. All other answers, drafts and change notes stay out.</p>
   <div id="template-options"></div>
   <button type="button" class="secondary" id="save-template" aria-describedby="template-hint" disabled>Download template</button>

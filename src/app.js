@@ -305,9 +305,14 @@
   const status = get('project-status');
   const picker = get('project-file');
   let pending = null;
+  let pendingFills = [];
   function resetProjectPrompt(message) {
     pending = null;
+    pendingFills = [];
     get('project-confirm').hidden = true;
+    get('template-fill').hidden = true;
+    get('fill-preview').replaceChildren();
+    get('fill-summary').textContent = '';
     status.textContent = message;
   }
   function saveProject(answers, draft, filename, feedback) {
@@ -327,7 +332,8 @@
 
   const templateStatus = get('template-status');
   const templateButton = get('save-template');
-  const templateOptions = ['included', 'deliverables', 'excluded', 'revisions', 'assumptions'].map(id => {
+  const templateFields = ['included', 'deliverables', 'excluded', 'revisions', 'assumptions'];
+  const templateOptions = templateFields.map(id => {
     const field = get(id);
     const label = document.createElement('label');
     const choice = document.createElement('input');
@@ -382,6 +388,49 @@
     }
     return data.draft === null || (typeof data.draft === 'string' && !data.draft.includes('\r'));
   }
+  // Templates use the v1 project format. Check the contents, regardless of filename.
+  function previewTemplate(data) {
+    if (data.draft !== null || fields.some(id => !templateFields.includes(id) && data.fields[id] !== '')) return;
+    const answers = templateOptions.filter(({id}) => data.fields[id].trim());
+    if (!answers.length) return;
+    const skipped = [];
+    const preview = get('fill-preview');
+    for (const {id, field} of answers) {
+      const name = field.labels[0].textContent.trim();
+      if (field.value.trim()) {
+        skipped.push(name);
+        continue;
+      }
+      pendingFills.push(field);
+      const label = document.createElement('strong');
+      label.textContent = name;
+      const text = document.createElement('pre');
+      text.textContent = data.fields[id];
+      preview.append(label, text);
+    }
+    get('fill-summary').textContent = (pendingFills.length ? 'Review the answers to add.' : 'No matching blanks to fill.')
+      + (skipped.length ? ' Already filled — ' + skipped.join(', ') : '');
+    get('fill-hint').hidden = get('fill-blanks').hidden = !pendingFills.length;
+    get('template-fill').hidden = false;
+  }
+  function cancelPendingOpen() {
+    if (pending) resetProjectPrompt('Your work changed. Open the file again to review it.');
+  }
+  form.addEventListener('submit', cancelPendingOpen);
+  document.addEventListener('input', event => {
+    if (fields.includes(event.target.id) || event.target === scopeOutput) cancelPendingOpen();
+  });
+  get('fill-blanks').addEventListener('click', () => {
+    if (!pendingFills.length) return;
+    if (pendingFills.some(field => field.value.trim())) return cancelPendingOpen();
+    for (const field of pendingFills) field.value = pending.fields[field.id];
+    keepEdits(null);
+    showScope(null);
+    resetTemplate();
+    updateOverlap();
+    updateQuestions(true);
+    resetProjectPrompt('Blank answers filled. Review the intake and choose Create scope.');
+  });
   get('open-project').addEventListener('click', () => {
     resetProjectPrompt('');
     picker.click();
@@ -402,7 +451,8 @@
       if (!validProject(data)) return resetProjectPrompt('Choose a valid Scopefirst v1 project file. Your work is unchanged.');
       pending = data;
       const title = data.fields.project.trim() || 'Untitled project';
-      status.textContent = `Opening “${title}” will replace all current answers, edits and change notes. Save your work first if you need it.`;
+      status.textContent = `Ready to open “${title}”.`;
+      previewTemplate(data);
       get('project-confirm').hidden = false;
     };
     reader.readAsText(file);

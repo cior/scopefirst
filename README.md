@@ -40,7 +40,11 @@ For example, to reuse your standard website deliverables and revision cap, fill 
 
 You can also select **What’s included?**, **Not included** and **Assumptions**. Each selection includes the entire answer in plain text, including any names or prices typed there. Editing an answer clears its selection. Changing the client, studio or project name clears every selection.
 
-Save any work you want to keep before using **Open project…** to open the template. Confirm **Replace current work** to start with only the selected answers. All other fields are blank, including change notes. Neither scope draft carries over.
+Choose **Open project…** and select the template. If you've already entered a revision cap, for example, the preview lists it as already filled and shows the exact deliverables it can add. Choose **Fill blank answers** to add the previewed text. Existing answers and change notes stay in place. Only empty or whitespace-only fields count as blank, so even `TBD` stays. Editing the intake, scope or change notes cancels the preview.
+
+Choose **Create scope** again after filling blanks. As with a manual intake edit, an edited or reopened outline moves to **Previous scope** and replaces any earlier draft there. Copy any earlier wording you still need before filling blanks.
+
+To start fresh instead, save any work you want to keep and choose **Replace current work**. This loads only the template answers and clears both drafts and all other fields, including change notes. The fill option is available only for files containing reusable answers with no draft or other data.
 
 ## Compare a draft with a saved scope
 
