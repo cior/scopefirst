@@ -86,6 +86,14 @@ If you opened Markdown and left all intake answers and change notes blank, **Dow
 
 Scopefirst asks the browser to warn you before closing or reloading with unsaved work. Browsers can skip the prompt. The reminder clears when you request the relevant downloads, so check that the files arrived before leaving. Nothing is saved automatically.
 
+## Start a new project in the same tab
+
+Changing the client name alone leaves the other intake answers and private change notes in place. To switch clients, save the current project and download any previous scope you need. Then open **Save or open a project** and choose **New project…**.
+
+Leave every box unchecked to start blank. To keep a standard revision cap, for example, check **Revision cap** and review the exact text. You can also keep included work, deliverables, exclusions and assumptions. Each checked answer carries over in full, including any private details it contains. Template selections stay separate.
+
+Choose **Cancel** to keep working or **Start new project** to clear both drafts, comparisons, required headings, private change notes and all unselected answers. You can’t undo this. The page downloads nothing during the switch. Any answers you keep count as unsaved work.
+
 ## Reuse selected answers for another project
 
 For example, to reuse your standard website deliverables and revision cap, fill in those fields under **Add more detail**. Open **Save a reusable template**, select **Deliverables** and **Revision cap**, then review the text under each checkbox. Choose **Download template** to save `scopefirst-template.json`. Your current work stays in place.

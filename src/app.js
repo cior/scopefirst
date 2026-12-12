@@ -2,6 +2,7 @@
   const form = document.getElementById('form');
   const get = id => document.getElementById(id);
   const {maxBytes, maxSections, fields, identityFields} = Scopebox.projectSpec();
+  const blankAnswers = () => Object.fromEntries(fields.map(id => [id, '']));
   const values = () => Object.fromEntries(fields.map(id => [id, get(id).value]));
   function updateOverlap() {
     const match = Scopebox.firstScopeOverlap(values());
@@ -488,7 +489,7 @@
     if (!text.trim() || text.includes('\0') || /^\s*(?:\{\s*"|<!doctype\s+html\b|<html\b)/i.test(text)) {
       return {error: 'Choose a nonempty Markdown scope saved as UTF-8 text.'};
     }
-    return {fields: Object.fromEntries(fields.map(id => [id, ''])), draft: text.replace(/\r\n?/g, '\n')};
+    return {fields: blankAnswers(), draft: text.replace(/\r\n?/g, '\n')};
   }
 
   const savedFile = get('saved-file');
@@ -758,6 +759,9 @@
     projectReader = null;
     get('open-project').disabled = false;
     pending = null;
+    get('new-answers').hidden = true;
+    get('keep-options').replaceChildren();
+    get('replace-project').textContent = 'Replace current work';
     get('incoming-draft').value = '';
     get('markdown-preview').hidden = true;
     pendingFills = [];
@@ -767,13 +771,18 @@
     get('fill-summary').textContent = '';
     status.textContent = message;
   }
-  function saveProject(answers, draft, filename, feedback) {
+  function projectBlob(answers, draft, feedback) {
     const project = {format: 'scopefirst', version: 1, fields: answers, draft};
     const blob = new Blob([JSON.stringify(project, null, 2)], {type: 'application/json;charset=utf-8'});
     if (blob.size > maxBytes) {
       feedback.textContent = sizeError;
       return;
     }
+    return blob;
+  }
+  function saveProject(answers, draft, filename, feedback) {
+    const blob = projectBlob(answers, draft, feedback);
+    if (!blob) return;
     download(blob, filename, feedback);
     return true;
   }
@@ -792,24 +801,35 @@
   const templateStatus = get('template-status');
   const templateButton = get('save-template');
   const templateFields = ['included', 'deliverables', 'excluded', 'revisions', 'assumptions'];
-  const templateOptions = templateFields.map(id => {
+  function answerOption(id, prefix, container, onChange) {
     const field = get(id);
     const label = document.createElement('label');
     const choice = document.createElement('input');
     choice.type = 'checkbox';
-    choice.id = 'reuse-' + id;
+    choice.id = prefix + id;
     choice.autocomplete = 'off';
     label.append(choice, field.labels[0].textContent.trim());
     const preview = document.createElement('pre');
-    preview.id = 'preview-' + id;
+    preview.id = prefix === 'reuse-' ? 'preview-' + id : choice.id + '-preview';
     choice.setAttribute('aria-describedby', preview.id);
-    get('template-options').append(label, preview);
-    choice.addEventListener('change', updateTemplate);
+    container.append(label, preview);
+    function refresh() {
+      choice.disabled = !field.value.trim();
+      preview.hidden = !choice.checked;
+      preview.textContent = choice.checked ? field.value : '';
+    }
+    refresh();
+    choice.addEventListener('change', onChange ?? refresh);
+    return {id, field, choice, preview, refresh};
+  }
+  const templateOptions = templateFields.map(id => {
+    const option = answerOption(id, 'reuse-', get('template-options'), updateTemplate);
+    const {field, choice} = option;
     field.addEventListener('input', () => {
       choice.checked = false;
       updateTemplate();
     });
-    return {id, field, choice, preview};
+    return option;
   });
   function resetTemplate() {
     for (const {choice} of templateOptions) choice.checked = false;
@@ -817,21 +837,28 @@
   }
   function updateTemplate() {
     templateStatus.textContent = '';
-    for (const {field, choice, preview} of templateOptions) {
-      choice.disabled = !field.value.trim();
-      preview.hidden = !choice.checked;
-      preview.textContent = choice.checked ? field.value : '';
-    }
+    for (const option of templateOptions) option.refresh();
     templateButton.disabled = !templateOptions.some(option => option.choice.checked);
   }
   resetTemplate();
-  templateButton.addEventListener('click', () => {
-    // Start blank so new project fields stay private by default.
-    const answers = Object.fromEntries(fields.map(id => [id, '']));
-    for (const {id, choice, preview} of templateOptions) {
+  function selectedAnswers(options) {
+    const answers = blankAnswers();
+    for (const {id, choice, preview} of options) {
       if (choice.checked) answers[id] = preview.textContent;
     }
-    saveProject(answers, null, 'scopefirst-template.json', templateStatus);
+    return answers;
+  }
+  templateButton.addEventListener('click', () => {
+    saveProject(selectedAnswers(templateOptions), null, 'scopefirst-template.json', templateStatus);
+  });
+  get('new-project').addEventListener('click', () => {
+    resetProjectPrompt('Start a new project?');
+    const options = templateFields.filter(id => get(id).value.trim())
+      .map(id => answerOption(id, 'keep-', get('keep-options')));
+    pending = {fresh: true, draft: null, options};
+    get('new-answers').hidden = !options.length;
+    get('replace-project').textContent = 'Start new project';
+    get('project-confirm').hidden = false;
   });
 
   // Templates use the v1 project format. Check the contents, regardless of filename.
@@ -859,12 +886,16 @@
     get('fill-hint').hidden = get('fill-blanks').hidden = !pendingFills.length;
     get('template-fill').hidden = false;
   }
+  get('keep-options').addEventListener('change', () => {
+    if (status.textContent === sizeError) status.textContent = 'Start a new project?';
+  });
   function cancelPendingOpen() {
-    if (pending || projectReader) resetProjectPrompt('Your work changed. Open the file again to review it.');
+    if (pending?.fresh) resetProjectPrompt('Your work changed. Choose New project again to start over.');
+    else if (pending || projectReader) resetProjectPrompt('Your work changed. Open the file again to review it.');
   }
   form.addEventListener('submit', cancelPendingOpen);
   document.addEventListener('input', event => {
-    if (fields.includes(event.target.id) || event.target === scopeOutput) {
+    if (fields.includes(event.target.id) || event.target === scopeOutput || (pending?.fresh && event.target === requiredTitles)) {
       cancelPendingOpen();
       updateUnsaved();
     }
@@ -915,19 +946,31 @@
     };
     reader.readAsArrayBuffer(file);
   });
-  get('cancel-project').addEventListener('click', () => resetProjectPrompt('Your work is unchanged.'));
+  get('cancel-project').addEventListener('click', () => {
+    const trigger = pending?.fresh ? 'new-project' : 'open-project';
+    resetProjectPrompt('Your work is unchanged.');
+    get(trigger).focus();
+  });
   get('replace-project').addEventListener('click', () => {
     if (!pending) return;
+    const {fresh, draft} = pending;
+    const answers = fresh ? selectedAnswers(pending.options) : pending.fields;
+    if (fresh && !projectBlob(answers, null, status)) return;
     clearPrevious();
-    for (const id of fields) get(id).value = pending.fields[id];
-    showScope(pending.draft, {reopened: true});
-    savedAnswers = values();
+    for (const id of fields) get(id).value = answers[id];
+    showScope(draft, {reopened: true});
+    savedAnswers = fresh ? blankAnswers() : values();
     savedDraft = currentDraft();
     markdownCopy = null;
     updateUnsaved();
     resetTemplate();
     updateOverlap();
     updateQuestions(true);
+    if (fresh) {
+      resetProjectPrompt('New project started.');
+      get('client').focus();
+      return;
+    }
     const markdown = !get('markdown-preview').hidden;
     resetProjectPrompt(markdown ? 'Markdown opened with a blank intake.' : 'Project opened. Review all details before sharing.');
     if (markdown) {

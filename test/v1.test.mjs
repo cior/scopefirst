@@ -365,6 +365,110 @@ for (const standalone of [false, true]) {
     checkUnsaved(ui, '');
   });
 
+  test(page + ' starts blank only after confirmation and clears both drafts and review data', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {save, downloads} = projectFiles(ui);
+    const inputs = {...sample, ...intake, fee: 'Prior quote'};
+    for (const [key, value] of Object.entries(inputs)) fill(key, value);
+    get('form').requestSubmit();
+    fill('scope-output', 'Earlier draft');
+    fill('timing', 'July');
+    get('form').requestSubmit();
+    fill('scope-output', '## Handoff\nCurrent wording');
+    fill('required-titles', 'Handoff');
+    get('compare-intake').click();
+    get('make-change').click();
+    get('reuse-revisions').click();
+    assert.ok(get('saved-output').value && get('change-output').value);
+    get('new-project').click();
+    assert.equal(get('keep-revisions').checked, false);
+    get('keep-revisions').click();
+    get('cancel-project').click();
+    assert.equal(get('scope-output').value, '## Handoff\nCurrent wording');
+    assert.equal(get('previous-output').value, 'Earlier draft');
+    assert.equal(get('fee').value, inputs.fee);
+    assert.ok(get('reuse-revisions').checked);
+    checkUnsaved(ui, 'Unsaved project and previous scope');
+
+    get('new-project').click();
+    assert.equal(get('keep-revisions').checked, false);
+    get('replace-project').click();
+    assert.equal(window.document.activeElement, get('client'));
+    assert.equal(downloads.length, 0);
+    for (const id of [...Object.keys(inputs), 'previous-output', 'scope-output', 'required-titles', 'saved-output', 'change-output']) {
+      assert.equal(get(id).value, '', id);
+    }
+    assert.ok(get('previous').hidden && get('results').hidden && get('project-confirm').hidden);
+    assert.equal(get('keep-options').childElementCount, 0);
+    assert.equal(get('preview-revisions').textContent, '');
+    assert.equal(get('question-count').textContent, '10 open');
+    checkUnsaved(ui, '');
+    const file = JSON.parse((await save()).text);
+    assert.equal(file.draft, null);
+    assert.ok(Object.values(file.fields).every(value => value === ''));
+  });
+
+  test(page + ' carries only explicitly previewed answers into an unsaved new intake', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {save, open, downloads} = projectFiles(ui);
+    const inputs = {...sample, ...intake, fee: 'Prior quote', deliverables: '  Files\n<em>Guide</em>  '};
+    for (const [key, value] of Object.entries(inputs)) fill(key, value);
+    await open('Old preview', 'draft.md');
+    get('new-project').click();
+    assert.ok(get('markdown-preview').hidden);
+    assert.equal(get('incoming-draft').value, '');
+    assert.deepEqual([...get('keep-options').querySelectorAll('input')].map(box => box.id),
+      ['keep-included', 'keep-deliverables', 'keep-excluded', 'keep-revisions', 'keep-assumptions']);
+    get('keep-deliverables').click();
+    assert.equal(get('keep-deliverables-preview').textContent, inputs.deliverables);
+    assert.equal(get('keep-deliverables-preview').childElementCount, 0);
+    get('keep-included').click();
+    get('keep-included').click();
+    get('keep-revisions').click();
+    get('replace-project').click();
+    assert.equal(downloads.length, 0);
+    assert.equal(get('question-count').textContent, '8 open');
+    checkUnsaved(ui, 'Unsaved project');
+    const blank = Object.fromEntries(Object.keys(inputs).map(key => [key, '']));
+    const expected = {...blank, deliverables: inputs.deliverables, revisions: inputs.revisions};
+    assert.deepEqual(JSON.parse((await save()).text), {format: 'scopefirst', version: 1, fields: expected, draft: null});
+    checkUnsaved(ui, '');
+    await open('Next draft', 'next.md');
+    assert.equal(get('replace-project').textContent, 'Replace current work');
+    get('replace-project').click();
+    assert.equal(get('scope-output').value, 'Next draft');
+  });
+
+  test(page + ' rejects stale or oversized new project selections without replacing work', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    fill('client', 'Current client');
+    get('new-project').click();
+    assert.ok(get('new-answers').hidden);
+    fill('included', 'Design');
+    assert.ok(get('project-confirm').hidden);
+    get('new-project').click();
+    get('keep-included').click();
+    fill('fee', 'Edited quote');
+    assert.ok(get('project-confirm').hidden);
+    get('replace-project').click();
+    assert.equal(get('fee').value, 'Edited quote');
+    fill('included', 'é'.repeat(1024 * 1024));
+    get('new-project').click();
+    get('keep-included').click();
+    get('replace-project').click();
+    assert.match(get('project-status').textContent, /2 MiB/);
+    assert.equal(get('client').value, 'Current client');
+    checkUnsaved(ui, 'Unsaved project');
+    get('keep-included').click();
+    assert.doesNotMatch(get('project-status').textContent, /2 MiB/);
+    get('replace-project').click();
+    assert.equal(get('included').value, '');
+    checkUnsaved(ui, '');
+  });
+
   test(page + ' selects empty headings in turn and clears the warning after edits', async t => {
     const ui = await openUi(t, standalone);
     const {get, fill, window} = ui;
