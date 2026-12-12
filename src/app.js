@@ -286,25 +286,16 @@
   function compareSections(reference, source) {
     const panel = get(reference === previousOutput ? 'previous-sections' : 'saved-sections');
     panel.replaceChildren();
-    const groups = new Map();
-    let destinations;
-    for (const [side, field] of [['before', reference], ['after', scopeOutput]]) {
-      let sections;
-      try {
-        sections = Scopebox.draftSections(field.value);
-      } catch (error) {
-        const name = field === reference ? source : 'current';
-        panel.textContent = `Cannot compare sections. Check the ${name} draft. ${error.message}`;
-        return;
-      }
-      if (side === 'after') destinations = sections;
-      for (const section of sections) {
-        const key = section.title.toLowerCase();
-        if (!groups.has(key)) groups.set(key, {before: [], after: []});
-        groups.get(key)[side].push(section);
-      }
+    let earlierSections, destinations;
+    try {
+      earlierSections = Scopebox.draftSections(reference.value);
+      destinations = Scopebox.draftSections(scopeOutput.value);
+    } catch (error) {
+      const name = earlierSections ? 'current' : source;
+      panel.textContent = `Cannot compare sections. Check the ${name} draft. ${error.message}`;
+      return;
     }
-    if (!groups.size) return;
+    if (!earlierSections.length && !destinations.length) return;
 
     function restoreButton(earlier, current) {
       const button = document.createElement('button');
@@ -363,13 +354,9 @@
       return control;
     }
     const list = document.createElement('ul');
-    for (const {before, after} of groups.values()) {
-      let label;
-      if (before.length > 1 || after.length > 1) label = 'Repeated heading';
-      else if (!before.length) label = 'Added';
-      else if (!after.length) label = 'Removed';
-      else if (before[0].text !== after[0].text) label = 'Edited';
-      else continue;
+    const labels = {repeated: 'Repeated heading', added: 'Added', removed: 'Removed', edited: 'Edited'};
+    for (const {kind, before, after} of Scopebox.sectionChanges(earlierSections, destinations)) {
+      const label = labels[kind];
       const item = document.createElement('li');
       const title = document.createElement('strong');
       title.textContent = `${label} · ${(after[0] ?? before[0]).title}`;

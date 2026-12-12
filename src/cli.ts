@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
-import {scope, changeMessage, checklist, parseProject, projectSpec, draftSections, renderHtml} from './core.js';
+import {scope, changeMessage, checklist, parseProject, projectSpec, draftSections, sectionChanges, renderHtml} from './core.js';
 import {outlinePrompts, reviewDraft, reviewText} from './review.js';
 import {buildUi} from './ui.js';
-const help=`scopefirst ui --out scopefirst-ui.html\nscopefirst export --project FILE [--format md|html] [--out FILE]\nscopefirst excerpt (--markdown FILE | --project FILE) --section TITLE [--section TITLE ...] [--format md|html] [--out FILE]\nscopefirst review (--markdown FILE | --project FILE) [--require-section TITLE ...] [--format text|json]\nscopefirst outline --preset website|webapp|retainer|audit --client NAME --agency NAME [--out FILE]\nscopefirst change --client NAME --agency NAME --item TEXT --impact TEXT [--fee TEXT]\nscopefirst checklist`;
+const help=`scopefirst ui --out scopefirst-ui.html\nscopefirst export --project FILE [--format md|html] [--out FILE]\nscopefirst excerpt (--markdown FILE | --project FILE) --section TITLE [--section TITLE ...] [--format md|html] [--out FILE]\nscopefirst compare (--before-markdown FILE | --before-project FILE) (--after-markdown FILE | --after-project FILE) [--format text|json]\nscopefirst review (--markdown FILE | --project FILE) [--require-section TITLE ...] [--format text|json]\nscopefirst outline --preset website|webapp|retainer|audit --client NAME --agency NAME [--out FILE]\nscopefirst change --client NAME --agency NAME --item TEXT --impact TEXT [--fee TEXT]\nscopefirst checklist`;
 
 function readText(file: string, kind: 'Project' | 'Markdown'): string {
   const {maxBytes} = projectSpec();
@@ -15,10 +15,10 @@ function readText(file: string, kind: 'Project' | 'Markdown'): string {
   return new TextDecoder('utf-8', {fatal: true}).decode(bytes);
 }
 
-function readMarkdown(file: string): string {
+function readMarkdown(file: string, projectOption: string): string {
   const text = readText(file, 'Markdown');
   if (text.trimStart().startsWith('{') && parseProject(text)) {
-    throw new Error('Use --project for a saved Scopefirst project');
+    throw new Error(`Use --${projectOption} for a saved Scopefirst project`);
   }
   if (/^\s*<!doctype html>/i.test(text)) throw new Error('Choose Markdown instead of HTML');
   return text;
@@ -29,6 +29,25 @@ function readDraft(file: string): string {
   if (!project) throw new Error('Choose a valid Scopefirst v1 project file');
   if (!project.draft?.trim()) throw new Error('No saved scope. Create a scope and save the project first.');
   return project.draft;
+}
+
+function comparisonReport(before: ReturnType<typeof draftSections>, after: ReturnType<typeof draftSections>) {
+  if (!before.length && !after.length) throw new Error('Neither draft has named ## sections to compare');
+  return sectionChanges(before, after).map(change => ({
+    kind: change.kind,
+    before: change.before.map(section => section.line),
+    after: change.after.map(section => section.line),
+  }));
+}
+
+function comparisonText(changes: ReturnType<typeof comparisonReport>) {
+  const labels = {added: 'Added', removed: 'Removed', edited: 'Edited', repeated: 'Repeated heading'};
+  const location = (side: string, lines: number[]) =>
+    lines.length ? side + (lines.length === 1 ? ' line ' : ' lines ') + lines.join(', ') : '';
+  const summary = changes.map(({kind, before, after}) =>
+    labels[kind] + ' — ' + [location('before', before), location('after', after)].filter(Boolean).join(' → '));
+  return 'Only named ## sections are compared. Order is ignored.\n'
+    + (summary.length ? summary.join('\n') : 'No changes within named sections.') + '\n';
 }
 
 function excerpt(draft: string, selected: ReadonlyMap<string, number>): string {
@@ -47,7 +66,7 @@ function excerpt(draft: string, selected: ReadonlyMap<string, number>): string {
 
 try {
  const [command,...args]=process.argv.slice(2);if(!command||command==='--help'){console.log(help);}else{
- const allowed:Record<string,string[]>={ui:['out'],review:['markdown','project','require-section','format'],export:['project','format','out'],excerpt:['markdown','project','section','format','out'],outline:['preset','client','agency','out'],change:['client','agency','item','impact','fee'],checklist:[]};if(!allowed[command])throw new Error('Unknown command');
+ const allowed:Record<string,string[]>={ui:['out'],compare:['before-markdown','before-project','after-markdown','after-project','format'],review:['markdown','project','require-section','format'],export:['project','format','out'],excerpt:['markdown','project','section','format','out'],outline:['preset','client','agency','out'],change:['client','agency','item','impact','fee'],checklist:[]};if(!allowed[command])throw new Error('Unknown command');
  const flags: Record<string, string> = {};
  const titles = new Map<string, number>();
  for (let i = 0; i < args.length; i++) {
@@ -69,9 +88,11 @@ try {
  }
  const req=(name:string):string=>{const value=flags[name];if(!value?.trim())throw new Error(`--${name} is required`);return value;};
  const write=(text:string)=>{if(flags.out){fs.writeFileSync(flags.out,text,{flag:'wx',mode:0o600});console.log(`Wrote ${flags.out}`);}else process.stdout.write(text);};
- const inputDraft = () => {
-   if (!!flags.markdown === !!flags.project) throw new Error('Choose exactly one of --markdown or --project');
-   return flags.project ? readDraft(req('project')) : readMarkdown(req('markdown'));
+ const inputDraft = (prefix = '') => {
+   const markdown = prefix + 'markdown';
+   const project = prefix + 'project';
+   if (!!flags[markdown] === !!flags[project]) throw new Error(`Choose exactly one of --${markdown} or --${project}`);
+   return flags[project] ? readDraft(req(project)) : readMarkdown(req(markdown), project);
  };
  if(command==='ui'){req('out');write(buildUi());}
  else if (command === 'export' || command === 'excerpt') {
@@ -86,6 +107,22 @@ try {
    const preset = req('preset');
    const prompts = outlinePrompts(preset);
    write(scope({client: req('client'), provider: req('agency'), project: preset + ' project', ...prompts}));
+ }
+ else if (command === 'compare') {
+   const format = flags.format ?? 'text';
+   if (format !== 'text' && format !== 'json') throw new Error('Use --format text or json');
+   const sections = (side: 'before' | 'after') => {
+     try {
+       const draft = inputDraft(side + '-');
+       if (!draft.trim() || draft.includes('\0')) throw new Error('Choose a nonblank text draft');
+       return draftSections(draft);
+     } catch (error) {
+       throw new Error(`Check the ${side} draft. ${error instanceof Error ? error.message : 'Cannot read draft'}`);
+     }
+   };
+   const changes = comparisonReport(sections('before'), sections('after'));
+   write(format === 'json' ? JSON.stringify({changes}) + '\n' : comparisonText(changes));
+   if (changes.length) process.exitCode = 1;
  }
  else if (command === 'review') {
    const format = flags.format ?? 'text';

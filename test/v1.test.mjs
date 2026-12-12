@@ -2381,3 +2381,98 @@ test('CLI review distinguishes bad inputs from findings and a clean draft', t =>
   assert.equal(clean.status, 0, clean.stderr);
   assert.match(clean.stdout, /No matching/);
 });
+
+test('CLI compare reports only section kinds and lines across Markdown and project drafts', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-compare-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const md = path.join(temp, 'old.md');
+  const project = path.join(temp, 'new.json');
+  const before = ['## Timing', 'Private date', '## Work', '~~~', '## Example', '~~~',
+    '## Budget', 'Private amount', '## Phase', 'First', '## PHASE', 'Second'].join('\r\n');
+  fs.writeFileSync(md, before);
+  const ui = await openUi(t, true);
+  const {save} = projectFiles(ui);
+  for (const [id, value] of Object.entries({...sample, change: 'Private note'})) ui.fill(id, value);
+  ui.get('form').requestSubmit();
+  ui.fill('scope-output', ['## Work', '~~~', '## Example', '~~~', ' ', '## timing ', 'Later',
+    '## Phase', 'First', '## Handoff', 'Private contact'].join('\n'));
+  const saved = (await save()).text;
+  assert.match(saved, /Private note/);
+  fs.writeFileSync(project, saved);
+  const args = ['compare', '--before-markdown', md, '--after-project', project];
+  const json = run(...args, '--format', 'json');
+  assert.equal(json.status, 1, json.stderr);
+  assert.equal(json.stderr, '');
+  assert.deepEqual(JSON.parse(json.stdout), {changes: [
+    {kind: 'edited', before: [1], after: [6]},
+    {kind: 'removed', before: [7], after: []},
+    {kind: 'repeated', before: [9, 11], after: [8]},
+    {kind: 'added', before: [], after: [10]},
+  ]});
+  const text = run(...args);
+  assert.equal(text.status, 1, text.stderr);
+  assert.match(text.stdout, /Edited — before line 1 → after line 6/);
+  assert.match(text.stdout, /Repeated heading — before lines 9, 11 → after line 8/);
+  assert.doesNotMatch(text.stdout + text.stderr, /Private|Acme|Timing|Phase|Budget|Work|Handoff|Later/i);
+  const reverse = run('compare', '--before-project', project, '--after-markdown', md);
+  assert.match(reverse.stdout, /Repeated heading — before line 8 → after lines 9, 11/);
+  assert.equal(fs.readFileSync(md, 'utf8'), before);
+  assert.equal(fs.readFileSync(project, 'utf8'), saved);
+  assert.match(run('compare', '--before-markdown', project, '--after-markdown', md).stderr, /--before-project/);
+});
+
+test('CLI compare ignores moves and text outside sections even beyond 500 lines', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-moves-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const first = path.join(temp, 'first.md');
+  const last = path.join(temp, 'last.md');
+  const args = ['compare', '--before-markdown', first, '--after-markdown', last];
+  const work = '## Work\n' + 'Page\n'.repeat(501);
+  fs.writeFileSync(first, '# Earlier\n' + work + '\n## Timing\nJune');
+  fs.writeFileSync(last, '## Timing\nJune\n\n' + work + '# Appendix\nNotes');
+  const clean = run(...args);
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.match(clean.stdout, /No changes within named sections/);
+  assert.deepEqual(JSON.parse(run(...args, '--format', 'json').stdout), {changes: []});
+  fs.writeFileSync(last, '# No remaining sections');
+  const removed = run(...args);
+  assert.equal(removed.status, 1);
+  assert.match(removed.stdout, /Removed — before line 505/);
+  fs.writeFileSync(first, '## Work\nA\n## Work\nA');
+  fs.copyFileSync(first, last);
+  assert.equal(run(...args).status, 1);
+});
+
+test('CLI compare rejects invalid pairs without a partial report or draft text', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-invalid-pair-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const first = path.join(temp, 'first.md');
+  const last = path.join(temp, 'last.md');
+  const before = ['--before-markdown', first];
+  const after = ['--after-markdown', last];
+  fs.writeFileSync(first, '# Private preamble');
+  fs.writeFileSync(last, 'Private notes');
+  for (const [args, message] of [
+    [before, /--after-markdown or --after-project/],
+    [after, /--before-markdown or --before-project/],
+    [[...before, ...after, '--after-project', last], /exactly one/],
+    [[...before, ...after, '--format', 'html'], /text or json/],
+    [[...before, ...after], /Neither draft/],
+    [[...before, '--after-project', last], /after draft.*valid/],
+  ]) {
+    const result = run('compare', ...args);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, message);
+    assert.doesNotMatch(result.stderr, /Private/);
+  }
+  fs.writeFileSync(first, '## Private title\nDetails');
+  for (const invalid of [' ', 'Private\0data', '~~~\n## Private', '## Private\n'.repeat(101), Buffer.from([255])]) {
+    fs.writeFileSync(last, invalid);
+    const result = run('compare', ...before, ...after, '--format', 'json');
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /after draft/);
+    assert.doesNotMatch(result.stderr, /Private/);
+  }
+});

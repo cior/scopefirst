@@ -1,10 +1,10 @@
 import {presetPattern} from './review.js';
 import { assets } from './assets.generated.js';
-import {createFenceReader,sectionHeading,draftSections,emptyDraftSections,clean,inline,bullets,normalize,scope,changeMessage,renderHtml,intakeQuestions,isPlaceholder,overlapKey,firstScopeOverlap,firstDraftOverlap,draftTimingMismatch,draftLines,draftOverlaps,draftPlaceholders,projectSpec,parseProject} from './core.js';
+import {createFenceReader,sectionHeading,draftSections,sectionChanges,emptyDraftSections,clean,inline,bullets,normalize,scope,changeMessage,renderHtml,intakeQuestions,isPlaceholder,overlapKey,firstScopeOverlap,firstDraftOverlap,draftTimingMismatch,draftLines,draftOverlaps,draftPlaceholders,projectSpec,parseProject} from './core.js';
 export function buildUi():string {
  let page=assets.template;const css=assets.css;const app=assets.app;
  const helpers = [clean, inline, bullets, normalize, isPlaceholder, overlapKey, draftLines, draftOverlaps];
- const api = {createFenceReader, sectionHeading, draftSections, emptyDraftSections, scope, changeMessage, renderHtml, intakeQuestions, firstScopeOverlap, firstDraftOverlap, draftTimingMismatch, draftPlaceholders, projectSpec, parseProject};
+ const api = {createFenceReader, sectionHeading, draftSections, sectionChanges, emptyDraftSections, scope, changeMessage, renderHtml, intakeQuestions, firstScopeOverlap, firstDraftOverlap, draftTimingMismatch, draftPlaceholders, projectSpec, parseProject};
  const declarations = [...helpers, ...Object.values(api)].map(fn => fn.toString()).join('\n');
  const code = `const Scopebox = (() => {\n${declarations}\nreturn {${Object.keys(api).join(',')}, presetPattern: ${presetPattern}};\n})();\n${app}`;
  page=page.replace("default-src 'self'; connect-src 'none'; img-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'");

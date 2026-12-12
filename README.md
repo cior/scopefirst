@@ -186,6 +186,23 @@ The page checks ten intake topics for blanks and whole-field placeholders such a
 
 ## CLI
 
+### Compare two scopes by section
+
+To check what changed since you sent a scope, compare the earlier Markdown with your latest saved project. You can also use two Markdown files or two projects.
+
+```sh
+node dist/cli.js compare --before-markdown sent.md --after-project revised.json
+node dist/cli.js compare --before-project sent.json --after-markdown revised.md --format json
+```
+
+If you moved **Deliverables** without editing it and changed **Timing**, the report might show just `Edited — before line 8 → after line 14`. The numbers point to headings in the two drafts. Reports omit titles, wording, intake answers and change notes. Both files stay unchanged.
+
+Only named `##` sections count. Check the project title and other text outside those sections separately. As in the [offline comparison](#find-changes-when-sections-move), the command matches titles without regard to case or surrounding spaces, then checks the whole section including the heading. It ignores trailing blank lines. Repeated headings always need review, even in identical drafts.
+
+JSON returns a `changes` array. Each entry has a `kind` (`added`, `removed`, `edited` or `repeated`) and arrays of one-based heading lines in `before` and `after`. An empty array means the heading is absent on that side.
+
+Exit code `0` means no section changes, `1` means changes or repeated headings and `2` means an input or command error. Use nonblank UTF-8 drafts with closed code fences, up to 100 named sections and 2 MiB per file. At least one draft must have a named section.
+
 ### Review a draft before sharing
 
 Run `review` on the Markdown you plan to send or on the edited draft inside a saved project. The file stays unchanged. The report gives line numbers without quoting the draft. For projects, the check ignores intake answers and private change notes.

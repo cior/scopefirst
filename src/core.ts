@@ -124,6 +124,41 @@ export function draftSections(draft: string) {
   return sections;
 }
 
+type Sections = ReturnType<typeof draftSections>;
+type SectionChange = {
+  kind: 'added' | 'removed' | 'edited' | 'repeated';
+  before: Sections;
+  after: Sections;
+};
+
+// Match by title across moves. Keep every occurrence when a pairing is ambiguous.
+export function sectionChanges(before: Sections, after: Sections): SectionChange[] {
+  const groups = new Map<string, {before: Sections, after: Sections}>();
+  const drafts = {before, after};
+  for (const side of ['before', 'after'] as const) {
+    for (const section of drafts[side]) {
+      const key = section.title.toLowerCase();
+      let group = groups.get(key);
+      if (!group) {
+        group = {before: [], after: []};
+        groups.set(key, group);
+      }
+      group[side].push(section);
+    }
+  }
+  const changes: SectionChange[] = [];
+  for (const {before, after} of groups.values()) {
+    let kind: SectionChange['kind'];
+    if (before.length > 1 || after.length > 1) kind = 'repeated';
+    else if (!before.length) kind = 'added';
+    else if (!after.length) kind = 'removed';
+    else if (before[0]!.text !== after[0]!.text) kind = 'edited';
+    else continue;
+    changes.push({kind, before, after});
+  }
+  return changes;
+}
+
 export function* emptyDraftSections(draft: string) {
   if (!draft.includes('##')) return;
   const readFence = createFenceReader();
