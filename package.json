@@ -1,0 +1,28 @@
+{
+  "name": "scopefirst-local",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Offline intake, scope and change-message drafts",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "lint": "node scripts/bundle-assets.js && tsc --noEmit",
+    "build": "node scripts/bundle-assets.js && tsc && node scripts/sync-browser.js",
+    "test": "npm run build && node --test test/v1.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "jsdom": "^26.1.0",
+    "typescript": "^5.9.3"
+  },
+  "bin": {
+    "scopefirst": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ]
+}

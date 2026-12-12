@@ -1,0 +1,33 @@
+# scopefirst — working name
+
+A local-first prototype for intake briefs, editable project scopes, and copy-ready change-request messages. Outputs are editable project outlines for discussion, not legal contracts or legal advice. Review details with the client and obtain appropriate professional advice when needed.
+
+## Run locally
+
+Requires Node.js 20 or newer. Install development dependencies and build:
+
+```sh
+npm ci
+npm run build
+node dist/cli.js ui --out scopefirst-ui.html
+```
+
+Open `scopefirst-ui.html` in a browser. It is a self-contained offline document. Enter intake and scope details, edit the resulting outline, copy or download it as Markdown or HTML, and draft a change message. No inputs are sent to a server or saved automatically; a browser may retain form or download history according to its settings. Exports can contain whatever you enter—review before sharing. Clipboard access varies by browser; when unavailable, the text is selected for manual copying.
+
+## CLI
+
+```sh
+node dist/cli.js outline --preset website --client 'Acme Bakery' --agency 'Northwind Studio'
+node dist/cli.js change --client 'Acme Bakery' --agency 'Northwind Studio' --item 'Add ordering' --impact 'Review schedule' --fee 'To agree'
+node dist/cli.js checklist
+```
+
+The `outline` presets (`website`, `webapp`, `retainer`, `audit`) supply prompts, not actual project details. Replace placeholders and review all output before use. Supply `--out` to create a Markdown file without overwriting an existing one. Commands print to standard output unless an output file is specified and never send messages.
+
+## Tests and limits
+
+Run `npm run lint`, `npm run build`, and `npm test`. Tests use synthetic inputs. The UI and CLI make no network requests, and no data is stored by the application without a requested download. There are no accounts, billing actions, client integrations, automatic messages, legal conclusions, or signing features. Source: https://github.com/cior/scopefirst. MIT license; copyright 2026 cior. This repository name is shared by an unrelated GitHub project.
+
+## Source and distribution
+
+The CLI, generator, formatter, and HTML bundle construction are strict TypeScript (`src/*.ts`, `strict: true` in `tsconfig.json`). The browser interaction code in `src/app.js` is plain JavaScript, tested with jsdom; `src/core.js` is generated from the TypeScript formatter. The build embeds the browser assets into `dist/assets.generated.js`, so the CLI can generate the offline file using only the distributed `dist/` directory. There are zero runtime package dependencies.
