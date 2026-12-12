@@ -52,6 +52,7 @@
     get('action-status').textContent = '';
   }
   const previous = get('previous');
+  const identityFields = ['client', 'provider', 'project'];
   const previousOutput = get('previous-output');
   const previousStatus = get('previous-status');
   function clearPrevious() {
@@ -74,8 +75,10 @@
     (get('results').hidden ? form.querySelector('[type=submit]') : get('scope-output')).focus();
   });
   form.addEventListener('input', event => {
-    if (['client', 'provider', 'project'].includes(event.target.id)) clearPrevious();
-    else keepEdits(null);
+    if (identityFields.includes(event.target.id)) {
+      clearPrevious();
+      resetTemplate();
+    } else keepEdits(null);
     showScope(null);
   });
   form.addEventListener('submit', event => {
@@ -135,13 +138,63 @@
     get('project-confirm').hidden = true;
     status.textContent = message;
   }
+  function saveProject(answers, draft, filename, feedback) {
+    const project = {format: 'scopefirst', version: 1, fields: answers, draft};
+    const blob = new Blob([JSON.stringify(project, null, 2)], {type: 'application/json;charset=utf-8'});
+    if (blob.size > maxBytes) {
+      feedback.textContent = sizeError;
+      return;
+    }
+    download(blob, filename, feedback);
+  }
   get('save-project').addEventListener('click', () => {
     resetProjectPrompt('');
     const draft = get('results').hidden ? null : get('scope-output').value;
-    const project = {format: 'scopefirst', version: 1, fields: values(), draft};
-    const blob = new Blob([JSON.stringify(project, null, 2)], {type: 'application/json;charset=utf-8'});
-    if (blob.size > maxBytes) return resetProjectPrompt(sizeError);
-    download(blob, 'scopefirst-project.json', status);
+    saveProject(values(), draft, 'scopefirst-project.json', status);
+  });
+
+  const templateStatus = get('template-status');
+  const templateButton = get('save-template');
+  const templateOptions = ['included', 'deliverables', 'excluded', 'revisions', 'assumptions'].map(id => {
+    const field = get(id);
+    const label = document.createElement('label');
+    const choice = document.createElement('input');
+    choice.type = 'checkbox';
+    choice.id = 'reuse-' + id;
+    choice.autocomplete = 'off';
+    label.append(choice, field.labels[0].textContent.trim());
+    const preview = document.createElement('pre');
+    preview.id = 'preview-' + id;
+    choice.setAttribute('aria-describedby', preview.id);
+    get('template-options').append(label, preview);
+    choice.addEventListener('change', updateTemplate);
+    field.addEventListener('input', () => {
+      choice.checked = false;
+      updateTemplate();
+    });
+    return {id, field, choice, preview};
+  });
+  function resetTemplate() {
+    for (const {choice} of templateOptions) choice.checked = false;
+    updateTemplate();
+  }
+  function updateTemplate() {
+    templateStatus.textContent = '';
+    for (const {field, choice, preview} of templateOptions) {
+      choice.disabled = !field.value.trim();
+      preview.hidden = !choice.checked;
+      preview.textContent = choice.checked ? field.value : '';
+    }
+    templateButton.disabled = !templateOptions.some(option => option.choice.checked);
+  }
+  resetTemplate();
+  templateButton.addEventListener('click', () => {
+    // Start blank so new project fields stay private by default.
+    const answers = Object.fromEntries(fields.map(id => [id, '']));
+    for (const {id, choice, preview} of templateOptions) {
+      if (choice.checked) answers[id] = preview.textContent;
+    }
+    saveProject(answers, null, 'scopefirst-template.json', templateStatus);
   });
 
   function validProject(data) {
@@ -188,6 +241,7 @@
     clearPrevious();
     for (const id of fields) get(id).value = pending.fields[id];
     showScope(pending.draft, {reopened: true});
+    resetTemplate();
     updateOverlap();
     updateQuestions(true);
     resetProjectPrompt('Project opened. Review all details before sharing.');

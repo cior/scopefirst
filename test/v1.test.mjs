@@ -115,6 +115,72 @@ function projectFiles({window, get}) {
 
 for (const standalone of [false, true]) {
   const page = standalone ? 'offline bundle' : 'source page';
+  test(`${page} exports only the previewed template answers and reopens them as a fresh intake`, async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {save, open} = projectFiles(ui);
+    get('template').open = true;
+    assert.ok(get('save-template').disabled && get('reuse-included').disabled);
+    const inputs = {...sample, ...intake, included: '  Home page\n<em>Contact</em>  ', fee: 'Private quote'};
+    for (const [key, value] of Object.entries(inputs)) fill(key, value);
+    get('form').requestSubmit();
+    fill('scope-output', 'Private draft');
+    get('make-change').click();
+    const original = await save();
+    assert.ok(get('save-template').disabled);
+    get('reuse-included').click();
+    get('reuse-revisions').click();
+    get('reuse-excluded').click();
+    get('reuse-excluded').click();
+    assert.equal(get('preview-excluded').textContent, '');
+    assert.equal(get('preview-included').textContent, inputs.included);
+    assert.equal(get('preview-included').querySelector('em'), null);
+    const template = await save('save-template');
+    assert.equal(template.name, 'scopefirst-template.json');
+    const blank = Object.fromEntries(Object.keys(inputs).map(key => [key, '']));
+    const expected = {...blank, included: inputs.included, revisions: inputs.revisions};
+    assert.deepEqual(JSON.parse(template.text), {format: 'scopefirst', version: 1, fields: expected, draft: null});
+    assert.equal((await save()).text, original.text);
+    assert.ok(!get('change-result').hidden);
+    await open(template.text);
+    get('cancel-project').click();
+    assert.ok(get('reuse-included').checked);
+    assert.equal(get('scope-output').value, 'Private draft');
+    await open(template.text);
+    get('replace-project').click();
+    assert.equal((await save()).text, template.text);
+    assert.ok(get('results').hidden && get('save-template').disabled);
+    assert.equal(get('preview-included').textContent, '');
+    assert.equal(get('question-count').textContent, '8 open');
+  });
+
+  test(`${page} requires fresh template selections after edits and enforces the project file limit`, async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {downloads} = projectFiles(ui);
+    const button = get('save-template');
+    fill('assumptions', '  \n ');
+    assert.ok(get('reuse-assumptions').disabled);
+    fill('assumptions', 'Copy supplied');
+    fill('deliverables', 'Page designs');
+    get('reuse-assumptions').click();
+    get('reuse-deliverables').click();
+    fill('deliverables', 'Revised designs');
+    assert.ok(!get('reuse-deliverables').checked && get('reuse-assumptions').checked);
+    assert.equal(get('preview-deliverables').textContent, '');
+    for (const id of ['client', 'provider', 'project']) {
+      fill(id, 'Another name');
+      assert.ok(button.disabled && !get('reuse-assumptions').checked);
+      assert.equal(get('preview-assumptions').textContent, '');
+      get('reuse-assumptions').click();
+    }
+    fill('assumptions', 'é'.repeat(1024 * 1024));
+    get('reuse-assumptions').click();
+    button.click();
+    assert.match(get('template-status').textContent, /2 MiB/);
+    assert.equal(downloads.length, 0);
+  });
+
   test(`${page} selects overlapping exclusions one at a time and keeps warnings local`, async t => {
     const ui = await openUi(t, standalone);
     const {get, fill, window} = ui;

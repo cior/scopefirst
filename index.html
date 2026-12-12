@@ -14,6 +14,14 @@
     <button type="button" class="link" id="cancel-project">Cancel</button>
   </div>
 </details>
+<details class="projects" id="template">
+  <summary>Save a reusable template</summary>
+  <p>Fill in the project details below, then choose which answers to reuse. Only fields with text are available. Open the template later with <strong>Open project…</strong>.</p>
+  <p id="template-hint">Review the selected text for client details. The file keeps this wording in plain text. All other answers, drafts and change notes stay out.</p>
+  <div id="template-options"></div>
+  <button type="button" class="secondary" id="save-template" aria-describedby="template-hint" disabled>Download template</button>
+  <p id="template-status" role="status"></p>
+</details>
 <div class="layout"><form id="form" class="card" novalidate><div class="section-top"><div><div class="eyebrow">01 / PROJECT DETAILS</div><h2>The essentials</h2></div><span class="star">✳</span></div><p class="muted">Changing the client, studio or project name clears the current and previous scopes. Save your work first.</p><div class="two"><label>Client name<input id="client" required maxlength="120" placeholder="Acme Bakery"></label><label>Your name or studio<input id="provider" required maxlength="120" placeholder="Northwind Studio"></label></div><div class="eyebrow section-tag">CLIENT INTAKE BRIEF</div><label>Project name<input id="project" required maxlength="120" placeholder="New website"></label><label>What are you working toward?<textarea id="goal" required rows="2" placeholder="A clear goal for the project"></textarea></label><div class="two"><label>Stakeholders<input id="stakeholders" placeholder="e.g. Project contact"></label><label>Existing assets<input id="assets" placeholder="e.g. Logo and copy"></label></div><div class="eyebrow section-tag">EDITABLE SCOPE OUTLINE</div><label>What’s included?<textarea id="included" required rows="3" placeholder="One item per line"></textarea></label><details><summary>Add more detail <span>Optional</span></summary><label>Deliverables<textarea id="deliverables" rows="2" placeholder="One deliverable per line"></textarea></label><label>Not included<textarea id="excluded" rows="2" placeholder="One exclusion per line"></textarea></label><div class="two"><label>Timing<input id="timing" placeholder="e.g. Four weeks"></label><label>Budget or price<input id="price" placeholder="e.g. To be agreed"></label></div><label>Revision cap<input id="revisions" placeholder="To be agreed"></label><label>Assumptions<textarea id="assumptions" rows="2" placeholder="One assumption per line"></textarea></label></details>
 <div id="overlap" hidden>
   <strong>Both included and excluded?</strong>

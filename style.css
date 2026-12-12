@@ -13,6 +13,11 @@
 .projects .secondary{margin:2px 4px 2px 0}
 #project-status{overflow-wrap:anywhere}
 #project-status:empty{display:none}
+#template-options label{display:flex;align-items:center;gap:8px;font-size:13px;margin:10px 0}
+#template-options input{width:auto;margin:0;accent-color:#294c3d}
+#template-options pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:12em;overflow:auto;background:#f4f7f0;margin:0 0 12px 20px;padding:10px;border-radius:6px;font:13px/1.5 ui-monospace,monospace}
+#save-template:disabled{color:#67746c;background:#f7f6f1;cursor:default}
+#template-status:empty{display:none}
 .previous{margin:16px 0;padding:12px 14px;border-radius:8px;background:#f4f7f0}
 .previous summary{font-size:13px}
 .previous p{color:#455a4b;font-size:12px;line-height:1.5;margin:8px 0}

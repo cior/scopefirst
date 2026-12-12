@@ -22,6 +22,14 @@ Open **Save or open a project** and choose **Save project** to download `scopefi
 
 To resume, choose **Open project…**, select the JSON file, then choose **Replace current work** or **Cancel**. Scopefirst checks the file format and the 2 MiB limit before offering to replace anything. It refreshes the client questions from your answers. Use **Draft change message** to regenerate a message from your restored notes.
 
+## Reuse selected answers for another project
+
+For example, to reuse your standard website deliverables and revision cap, fill in those fields under **Add more detail**. Open **Save a reusable template**, select **Deliverables** and **Revision cap**, then review the text under each checkbox. Choose **Download template** to save `scopefirst-template.json`. Your current work stays in place.
+
+You can also select **What’s included?**, **Not included** and **Assumptions**. Each selection includes the entire answer in plain text, including any names or prices typed there. Editing an answer clears its selection. Changing the client, studio or project name clears every selection.
+
+Save any work you want to keep before using **Open project…** to open the template. Confirm **Replace current work** to start with only the selected answers. All other fields are blank, including change notes. Neither scope draft carries over.
+
 ## Reuse wording after an intake change
 
 Suppose you edited the scope to clarify a handoff and the client changes the deadline. Update **Timing** and choose **Create scope**. The new outline uses the new deadline. Open **Previous scope** to select the handoff wording and paste it into the new outline. **Copy previous scope** copies the entire earlier draft.
