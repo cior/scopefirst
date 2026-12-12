@@ -1,4 +1,4 @@
-import {draftOverlaps, draftPlaceholders, inline} from './core.js';
+import {draftOverlaps, draftPlaceholders, draftTimingMismatch, inline} from './core.js';
 
 const presets = {
   website: {
@@ -42,11 +42,13 @@ export const presetPattern = new RegExp(prompts.map(text => text.replace(/[.*+?^
 type Finding =
   | {kind: 'placeholder', line: number, count: number}
   | {kind: 'preset', line: number}
+  | {kind: 'timing', line: number, launchLine: number}
   | {kind: 'overlap', line: number, includedLine: number};
 
 export function reviewDraft(draft: string): Finding[] {
   if (!draft.trim() || draft.includes('\0')) throw new Error('Choose a nonblank text draft');
   const findings: Finding[] = [];
+  const mismatch = draftTimingMismatch(draft);
   const overlaps = draftOverlaps(draft);
   let next = overlaps.next().value;
   let line = 0;
@@ -59,6 +61,9 @@ export function reviewDraft(draft: string): Finding[] {
     if (presetPattern.test(text)) {
       findings.push({kind: 'preset', line});
     }
+    if (mismatch?.timing.number === line) {
+      findings.push({kind: 'timing', line, launchLine: mismatch.launch.number});
+    }
     if (next && next.excluded.number === line) {
       findings.push({kind: 'overlap', line, includedLine: next.source.number});
       next = overlaps.next().value;
@@ -68,12 +73,13 @@ export function reviewDraft(draft: string): Finding[] {
 }
 
 export function reviewText(findings: Finding[]): string {
-  if (!findings.length) return 'No matching placeholders, preset prompts or overlapping items found.\n';
+  if (!findings.length) return 'No matching placeholders, preset prompts, timing differences or overlapping items found.\n';
   return findings.map(finding => {
     const prefix = 'Line ' + finding.line + ' — ';
     switch (finding.kind) {
       case 'placeholder': return prefix + (finding.count === 1 ? '1 possible placeholder' : finding.count + ' possible placeholders');
       case 'preset': return prefix + 'Unedited preset prompt';
+      case 'timing': return prefix + 'Timing differs from the target launch window on line ' + finding.launchLine;
       case 'overlap': return prefix + 'Excluded item also included on line ' + finding.includedLine;
     }
   }).join('\n') + '\n';

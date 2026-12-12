@@ -82,6 +82,32 @@ test('overlap uses whole list items and returns the original exclusion range', a
   });
 });
 
+test('timing differences point to just the two values even after moving sections', async () => {
+  const {draftTimingMismatch} = await import('../dist/core.js');
+  const lines = ['# 📅 Launch', '## TIMING', '', '  June 12  ', '## Intake brief', ' * Target launch window:  May 10  '];
+  for (const separator of ['\n', '\r\n', '\r']) {
+    const draft = lines.join(separator);
+    const {launch, timing} = draftTimingMismatch(draft);
+    assert.equal(launch.number, 6);
+    assert.equal(timing.number, 4);
+    assert.equal(draft.slice(launch.start, launch.end), 'May 10');
+    assert.equal(draft.slice(timing.start, timing.end), 'June 12');
+  }
+});
+
+test('timing review skips matching, missing and ambiguous schedules', async () => {
+  const {draftTimingMismatch} = await import('../dist/core.js');
+  const brief = '## Intake brief\n- Target launch window: May 10\n';
+  const timing = '## Timing\nJune 12\n';
+  for (const draft of [
+    scope({...sample, timing: 'May [tentative]'}), brief, timing,
+    brief + '## Timing\n  MAY\t 10  ', brief + '## Timing\n\n## Notes\nJune 12',
+    brief + timing + 'July 3', brief + timing + timing, brief + brief + timing,
+    '## Notes\n- Target launch window: May 10\n' + timing,
+    '## Intake brief\n- Target launch window:  \n' + timing,
+  ]) assert.equal(draftTimingMismatch(draft), null, draft);
+});
+
 test('draft overlap uses the first matching exclusion even when sections move or repeat', async () => {
   const {firstDraftOverlap} = await import('../dist/core.js');
   const lines = ['# 📦', '## Not included', '  • Home\tPAGE  ', '- Logo', '', '## Deliverables',
@@ -205,6 +231,38 @@ function chooseMarkdown({window, get}, text, name = 'earlier.md') {
 
 for (const standalone of [false, true]) {
   const page = standalone ? 'offline bundle' : 'source page';
+  test(page + ' selects differing dates in the draft without changing intake or exporting warnings', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {save, open} = projectFiles(ui);
+    const warning = get('timing-review');
+    const draft = get('scope-output');
+    for (const [id, value] of Object.entries({...sample, timing: 'May 10'})) fill(id, value);
+    get('form').requestSubmit();
+    assert.ok(warning.hidden);
+    const edited = draft.value.replace('## Timing\n\nMay 10', '## Timing\n\nJune 12');
+    fill('scope-output', edited);
+    assert.ok(!warning.hidden);
+    assert.match(get('timing-message').textContent, /Timing on line \d+ differs .*line 10\./);
+    for (const [button, value] of [['select-launch', 'May 10'], ['select-timing', 'June 12']]) {
+      get(button).click();
+      assert.equal(window.document.activeElement, draft);
+      assert.equal(draft.value.slice(draft.selectionStart, draft.selectionEnd), value);
+    }
+    assert.equal(get('timing').value, 'May 10');
+    assert.equal((await save('download')).text, edited);
+    const project = await save();
+    assert.doesNotMatch(project.text + (await save('download-html')).text, /differs from the target/);
+    fill('scope-output', edited.replace('May 10', 'June 12'));
+    assert.ok(warning.hidden);
+    assert.equal(get('timing-message').textContent, '');
+    await open(project.text);
+    get('replace-project').click();
+    assert.ok(!warning.hidden);
+    get('form').requestSubmit();
+    assert.ok(warning.hidden);
+  });
+
   test(page + ' previews Markdown, then opens only the draft with a fresh intake', async t => {
     const ui = await openUi(t, standalone);
     const {get, fill, window} = ui;
@@ -1219,6 +1277,29 @@ test('CLI review lists each conflicting exclusion and counts placeholders withou
   assert.match(report.stdout, /Line 14 .*preset prompt/);
   assert.doesNotMatch(report.stdout, /Private|Logo|Travel|Fee|exclusions/i);
   assert.equal(fs.readFileSync(file, 'utf8'), draft);
+});
+
+test('CLI review reports both timing lines in order without quoting either value', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-timing-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const file = path.join(temp, 'scope.md');
+  const draft = '## Timing\r\nJune 12\r\n## Intake brief\r\n- Target launch window: May 10\r\n- Existing assets: TBD';
+  fs.writeFileSync(file, draft);
+  const args = ['review', '--markdown', file];
+  const result = run(...args, '--format', 'json');
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {findings: [
+    {kind: 'timing', line: 2, launchLine: 4},
+    {kind: 'placeholder', line: 5, count: 1},
+  ]});
+  const report = run(...args);
+  assert.match(report.stdout, /Line 2 — Timing differs from the target launch window on line 4/);
+  assert.doesNotMatch(report.stdout, /June|May/);
+  assert.equal(fs.readFileSync(file, 'utf8'), draft);
+  fs.writeFileSync(file, draft.replace('TBD', 'Ready'));
+  assert.equal(run(...args).status, 1);
+  fs.writeFileSync(file, scope({...sample, timing: 'June 12'}));
+  assert.equal(run(...args).status, 0);
 });
 
 test('CLI review flags all six untouched prompts in each outline preset', t => {

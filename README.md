@@ -28,6 +28,12 @@ If the draft says “Fixed fee, travel TBD”, choose **Select next placeholder*
 
 The check looks for whole words and phrases in the current draft, ignoring case. It flags “TBD”, “TBC”, “to be agreed”, “to be confirmed”, “to be decided” and “to be determined”. It also flags “to agree” at the end of a line, with or without a final period. Review the matches yourself. The check can miss other wording and never changes or blocks an export.
 
+## Catch a date changed in only one place
+
+Enter `May 10` under **Timing** and choose **Create scope**. The date appears twice in the draft. Edit just the **Timing** section to say `June 12`. The warning below the draft points to both lines. Choose **Select launch window** or **Select timing** to highlight the wording you want to edit. Neither button changes the draft or the intake.
+
+The editor and CLI compare the `- Target launch window:` entry under `## Intake brief` with the single nonblank line under `## Timing`. They ignore case and extra spaces. They skip missing values, multiple launch entries and multi-line schedules. Different wording can describe the same date, so review both lines before making changes.
+
 ## Print or share a scope
 
 Choose **Download HTML** after reviewing the edited draft. Open the downloaded file offline and use your browser’s **Print** command for paper or **Save as PDF** where available. The document wraps long lines and keeps section headings with the text that follows where space allows.
@@ -113,7 +119,7 @@ node dist/cli.js review --project scopefirst-project.json --format json
 
 For example, if line 8 includes a logo and line 14 excludes the same item, the report says `Line 14 — Excluded item also included on line 8`. It lists each conflicting exclusion with its first matching inclusion, counts possible placeholders like `TBD` per line and flags lines with unchanged bracketed prompts from any `outline` preset.
 
-Use one UTF-8 file up to 2 MiB with a nonblank draft. Line numbers start at 1 in the draft. The default output is text. JSON returns a `findings` array with a `kind` and `line` per finding. A `placeholder` adds `count`, an `overlap` adds `includedLine` and a `preset` marks an unchanged prompt.
+Use one UTF-8 file up to 2 MiB with a nonblank draft. Line numbers start at 1 in the draft. The default output is text. JSON returns a `findings` array with a `kind` and `line` per finding. A `timing` finding gives the Timing line in `line` and the target launch window line in `launchLine`. A `placeholder` adds `count`, an `overlap` adds `includedLine` and a `preset` marks an unchanged prompt.
 
 The command exits with `0` for no matches, `1` for findings and `2` for an input or command error. Review the wording yourself even after a clean result. The same heading and bullet rules as the offline page apply, so paraphrases, renamed sections and partially rewritten prompts can slip through.
 

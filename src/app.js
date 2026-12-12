@@ -40,6 +40,11 @@
   form.addEventListener('input', () => updateQuestions());
   get('copy-questions').addEventListener('click', () => copy(get('question-output'), get('question-status')));
   const scopeOutput = get('scope-output');
+  function updateDraftReview() {
+    updateDraftOverlap();
+    updateTiming();
+    updatePrompts();
+  }
   function updateDraftOverlap() {
     const match = Scopebox.firstDraftOverlap(scopeOutput.value);
     get('draft-overlap').hidden = !match;
@@ -53,14 +58,27 @@
     const text = `“${label}” appears under “${section}” on line ${match.source.number} and “Not included” on line ${match.excluded.number}.`;
     if (message.textContent !== text) message.textContent = text;
   }
-  function selectDraftItem(side) {
-    const line = Scopebox.firstDraftOverlap(scopeOutput.value)?.[side];
-    if (!line) return;
-    scopeOutput.focus();
-    scopeOutput.setSelectionRange(line.start, line.end);
+  function updateTiming() {
+    const mismatch = Scopebox.draftTimingMismatch(scopeOutput.value);
+    get('timing-review').hidden = !mismatch;
+    const message = get('timing-message');
+    const text = mismatch
+      ? `Timing on line ${mismatch.timing.number} differs from the target launch window on line ${mismatch.launch.number}.`
+      : '';
+    if (message.textContent !== text) message.textContent = text;
   }
-  get('select-source').addEventListener('click', () => selectDraftItem('source'));
-  get('select-exclusion').addEventListener('click', () => selectDraftItem('excluded'));
+  function bindSelection(side, find, button = side) {
+    get('select-' + button).addEventListener('click', () => {
+      const range = find(scopeOutput.value)?.[side];
+      if (!range) return;
+      scopeOutput.focus();
+      scopeOutput.setSelectionRange(range.start, range.end);
+    });
+  }
+  bindSelection('source', Scopebox.firstDraftOverlap);
+  bindSelection('excluded', Scopebox.firstDraftOverlap, 'exclusion');
+  bindSelection('launch', Scopebox.draftTimingMismatch);
+  bindSelection('timing', Scopebox.draftTimingMismatch);
   const presetPattern = new RegExp(Scopebox.presetPattern, 'g');
   const matches = {
     placeholder: Scopebox.draftPlaceholders,
@@ -117,11 +135,10 @@
     clearRestore();
     generatedDraft = reopened ? null : draft;
     scopeOutput.value = draft ?? '';
-    updateDraftOverlap();
-    updatePrompts();
+    updateDraftReview();
     const draftOnly = draft !== null && !fields.some(id => form.contains(get(id)) && get(id).value);
     get('draft-only').hidden = !draftOnly;
-    scopeOutput.setAttribute('aria-describedby', 'draft-overlap-message placeholder-count preset-count' + (draftOnly ? ' draft-only' : ''));
+    scopeOutput.setAttribute('aria-describedby', 'draft-overlap-message timing-message placeholder-count preset-count' + (draftOnly ? ' draft-only' : ''));
     get('results').hidden = draft === null;
     resetComparison();
     clearSaved();
@@ -359,8 +376,7 @@
       savedStatus.textContent = 'The current draft changed. Compare again to refresh the results.';
       compareSaved.hidden = false;
     }
-    updateDraftOverlap();
-    updatePrompts();
+    updateDraftReview();
   });
   get('copy-scope').addEventListener('click', () => copy(scopeOutput));
   get('copy-change').addEventListener('click', () => copy(get('change-output')));
