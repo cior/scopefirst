@@ -43,6 +43,7 @@
   const scopeOutput = get('scope-output');
   function updateDraftReview() {
     clearExcerpt();
+    clearMove();
     updateDraftOverlap();
     updateTiming();
     updateMatchCounts();
@@ -127,9 +128,9 @@
       return null;
     }
   }
-  let beforeRestore = null;
-  function clearRestore() {
-    beforeRestore = null;
+  let beforeEdit = null;
+  function clearUndo() {
+    beforeEdit = null;
     get('undo-restore').hidden = true;
     get('restore-status').textContent = '';
   }
@@ -139,21 +140,25 @@
     scopeOutput.focus();
     scopeOutput.setSelectionRange(start, end);
   }
-  function restoreDraft(text, start, originalLength, restoredLength, selectionStart = start) {
-    const undo = {text: scopeOutput.value, start, end: start + originalLength};
-    editDraft(text, selectionStart, selectionStart + restoredLength);
-    beforeRestore = undo;
+  function applyEdit(action, text, start, originalLength, selectionStart, selectionLength) {
+    const undo = {action, text: scopeOutput.value, start, end: start + originalLength};
+    editDraft(text, selectionStart, selectionStart + selectionLength);
+    get('undo-restore').textContent = 'Undo ' + action;
+    beforeEdit = undo;
     get('undo-restore').hidden = false;
     get('restore-status').textContent = 'Draft updated. Undo is available until the next draft edit.';
   }
+  function restoreDraft(text, start, originalLength, restoredLength, selectionStart = start) {
+    applyEdit('restore', text, start, originalLength, selectionStart, restoredLength);
+  }
   get('undo-restore').addEventListener('click', () => {
-    if (!beforeRestore) return;
-    const {text, start, end} = beforeRestore;
+    if (!beforeEdit) return;
+    const {action, text, start, end} = beforeEdit;
     editDraft(text, start, end);
-    get('restore-status').textContent = 'Restore undone.';
+    get('restore-status').textContent = action === 'move' ? 'Move undone.' : 'Restore undone.';
   });
   function showScope(draft, {reopened = false} = {}) {
-    clearRestore();
+    clearUndo();
     if (reopened) resetRequired();
     generatedDraft = reopened ? null : draft;
     intakeDraft = reopened && draft !== null ? outlineFromIntake() : generatedDraft;
@@ -188,11 +193,91 @@
     compare.setAttribute('aria-expanded', 'false');
     compare.textContent = 'Compare drafts';
   }
-  function sectionStart(text, section) {
-    let start = 0;
-    for (let i = 1; i < section.line; i++) start = text.indexOf('\n', start) + 1;
+  function sectionStart(text, section, previous) {
+    let start = previous?.start ?? 0;
+    for (let i = previous?.line ?? 1; i < section.line; i++) start = text.indexOf('\n', start) + 1;
     return start;
   }
+  function sectionLabel({line, title}) {
+    const name = title.length > 80 ? title.slice(0, 80) + '…' : title;
+    return `line ${line} · ${name}`;
+  }
+  const movePanel = get('move-section');
+  const moveSource = get('move-source');
+  const moveTarget = get('move-target');
+  const moveApply = get('move-apply');
+  let moveSections = [];
+  function clearMove() {
+    if (!movePanel.open && !moveSections.length && !get('move-status').textContent) return;
+    movePanel.open = false;
+    moveSections = [];
+    moveSource.replaceChildren();
+    moveTarget.replaceChildren();
+    get('move-status').textContent = '';
+    get('move-controls').hidden = true;
+    moveApply.disabled = true;
+  }
+  function updatePositions() {
+    moveTarget.replaceChildren(new Option('Choose a position', ''));
+    moveApply.disabled = true;
+    const from = Number(moveSource.value);
+    for (const [i, section] of moveSections.entries()) {
+      if (i === from || section.group !== moveSections[from].group) continue;
+      const direction = i < from ? 'Before ' : 'After ';
+      moveTarget.add(new Option(direction + sectionLabel(section), String(i)));
+    }
+  }
+  movePanel.addEventListener('toggle', () => {
+    if (!movePanel.open || moveSections.length) return;
+    const text = scopeOutput.value;
+    try {
+      moveSections = Scopebox.draftSections(text);
+    } catch (error) {
+      get('move-status').textContent = error.message;
+      return;
+    }
+    // A nonblank gap contains a top-level or unnamed heading. Never move across it.
+    let group = 0;
+    for (const [i, section] of moveSections.entries()) {
+      const previous = moveSections[i - 1];
+      section.start = sectionStart(text, section, previous);
+      if (previous && text.slice(previous.start + previous.text.length, section.start).trim()) group++;
+      section.group = group;
+    }
+    for (const [i, section] of moveSections.entries()) {
+      if (moveSections[i - 1]?.group === section.group || moveSections[i + 1]?.group === section.group) {
+        moveSource.add(new Option(sectionLabel(section), String(i)));
+      }
+    }
+    if (!moveSource.length) {
+      get('move-status').textContent = 'Add at least two named ## sections in the same group to move one.';
+      return;
+    }
+    get('move-controls').hidden = false;
+    updatePositions();
+  });
+  moveSource.addEventListener('change', updatePositions);
+  moveTarget.addEventListener('change', () => { moveApply.disabled = !moveTarget.value; });
+  moveApply.addEventListener('click', () => {
+    if (!moveTarget.value || !moveSource.value) return;
+    const from = Number(moveSource.value);
+    const to = Number(moveTarget.value);
+    const source = moveSections[from];
+    if (from === to || source.group !== moveSections[to].group) return;
+    const order = moveSections.slice();
+    order.splice(from, 1);
+    order.splice(to, 0, source);
+    // Keep separators, the preamble and the final newline in their original slots.
+    const text = scopeOutput.value;
+    let result = '', end = 0, start = 0;
+    for (const [i, section] of moveSections.entries()) {
+      result += text.slice(end, section.start);
+      if (i === to) start = result.length;
+      result += order[i].text;
+      end = section.start + section.text.length;
+    }
+    applyEdit('move', result + text.slice(end), source.start, source.text.length, start, source.text.length);
+  });
   function selectButton(field, side, section) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -336,10 +421,7 @@
         const label = document.createElement('label');
         const position = document.createElement('select');
         position.add(new Option('End of current draft'));
-        for (const {line, title} of destinations) {
-          const name = title.length > 80 ? title.slice(0, 80) + '…' : title;
-          position.add(new Option(`Before line ${line} · ${name}`));
-        }
+        for (const section of destinations) position.add(new Option('Before ' + sectionLabel(section)));
         label.append('Insert at', position);
         const button = document.createElement('button');
         button.type = 'button';
@@ -643,7 +725,7 @@
     }
   }
   scopeOutput.addEventListener('input', () => {
-    clearRestore();
+    clearUndo();
     get('action-status').textContent = '';
     resetComparison();
     if (!savedOutput.hidden && compareSaved.hidden) {

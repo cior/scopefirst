@@ -50,6 +50,14 @@ Enter `May 10` under **Timing** and choose **Create scope**. The date appears tw
 
 The editor and CLI compare the `- Target launch window:` entry under `## Intake brief` with the single nonblank line under `## Timing`. They ignore case and extra spaces. They skip missing values, multiple launch entries and multi-line schedules. Different wording can describe the same date, so review both lines before making changes.
 
+## Move a section without cutting and pasting
+
+To put **Timing** above **Deliverables**, open **Move a section** below the draft. Choose **Timing**, pick the position before **Deliverables**, then choose **Move section**. Line numbers distinguish repeated titles. The editor selects the moved text so you can check it. **Undo move** restores the original order until the next draft edit.
+
+The heading, body, subsections and fenced examples move together. Blank lines between sections stay in place. You can move named `##` sections within the same group. A `#` heading or an untitled `##` starts a new group. The [section picker’s limits](#share-selected-sections) apply.
+
+Moving a section clears any excerpt selection. Save the project or download Markdown to keep the new order. Regenerating from the intake uses the standard order again.
+
 ## Share selected sections
 
 To give a collaborator the deliverables and timing, open **Share selected sections** below the draft. Check **Deliverables** and **Timing**. Review **Selected Markdown**, then copy the selection or save it as Markdown or printable HTML. The files are named `scope-selection.md` and `scope-selection.html`. The full scope downloads and saved project still contain the complete draft.

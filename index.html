@@ -101,6 +101,16 @@
   <span id="preset-count" role="status"></span>
   <button type="button" id="next-preset" class="secondary" aria-describedby="preset-count">Select next preset prompt</button>
 </div>
+<details class="previous" id="move-section">
+  <summary>Move a section</summary>
+  <p id="move-hint">Move a whole ## section, including its subsections and examples. A # heading or an untitled ## heading starts a separate group.</p>
+  <p id="move-status" role="status"></p>
+  <div class="section-changes" id="move-controls" hidden>
+    <label>Section to move<select id="move-source" aria-describedby="move-hint" autocomplete="off"></select></label>
+    <label>New position<select id="move-target" autocomplete="off"></select></label>
+    <button type="button" class="secondary" id="move-apply" disabled>Move section</button>
+  </div>
+</details>
 <details class="previous" id="required-review">
   <summary>Check required sections <span id="required-status" role="status"></span></summary>
   <p id="required-hint">List the ## headings you want exactly once, one title per line without the hashes. This check stays in this tab and is left out of saves and exports.</p>

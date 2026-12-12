@@ -1107,6 +1107,101 @@ for (const standalone of [false, true]) {
     assert.ok(get('placeholder-review').hidden);
   });
 
+  function choosePosition({get, window}, id, index) {
+    const select = get(id);
+    select.selectedIndex = index;
+    select.dispatchEvent(new window.Event('change', {bubbles: true}));
+  }
+
+  test(page + ' moves repeated sections with examples, preserves spacing and undoes the exact move', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, window} = ui;
+    const {open, save} = projectFiles(ui);
+    const header = '# 📦 Plan\nIntro\n\n';
+    const a = '## Phase\nOne';
+    const b = '## <em>Notes</em>\nDetails';
+    const c = '  ## Phase\nTwo\n### Sample\n~~~md\n# Title\n## Example\n~~~';
+    const draft = header + a + '\n \n' + b + '\n' + c + '\n';
+    await open(draft, 'plan.md');
+    get('replace-project').click();
+    await chooseSaved(ui, draft);
+    (await showSections(get))[0].click();
+    await expandDetails(get('move-section'));
+    const source = get('move-source');
+    const target = get('move-target');
+    assert.deepEqual([...source.options].map(o => o.textContent),
+      ['line 4 · Phase', 'line 7 · <em>Notes</em>', 'line 9 · Phase']);
+    assert.equal(source.querySelector('em'), null);
+    assert.equal(target.options[2].textContent, 'After line 9 · Phase');
+    choosePosition(ui, 'move-target', 2);
+    choosePosition(ui, 'move-source', 2);
+    assert.ok(get('move-apply').disabled);
+    assert.equal(target.options[1].textContent, 'Before line 4 · Phase');
+    choosePosition(ui, 'move-target', 1);
+    checkUnsaved(ui, '');
+    get('move-apply').click();
+    const output = get('scope-output');
+    const expected = header + c + '\n \n' + a + '\n' + b + '\n';
+    assert.equal(output.value, expected);
+    assert.equal(window.document.activeElement, output);
+    assert.equal(output.value.slice(output.selectionStart, output.selectionEnd), c);
+    assert.equal(get('saved-output').value, draft);
+    assert.ok(!get('compare-saved').hidden);
+    assert.equal(get('excerpt-output').value, '');
+    checkUnsaved(ui, 'Unsaved project');
+    const undo = get('undo-restore');
+    assert.equal(undo.textContent, 'Undo move');
+    undo.click();
+    assert.equal(output.value, draft);
+    assert.equal(output.selectionStart, draft.indexOf(c));
+    checkUnsaved(ui, '');
+    await expandDetails(get('move-section'));
+    choosePosition(ui, 'move-target', 2);
+    get('move-apply').click();
+    const down = header + b + '\n \n' + c + '\n' + a + '\n';
+    assert.equal((await save('download')).text, down);
+    assert.equal(JSON.parse((await save()).text).draft, down);
+    assert.equal(output.value.slice(output.selectionStart, output.selectionEnd), a);
+    ui.fill('scope-output', down + 'Edit');
+    undo.click();
+    assert.ok(undo.hidden);
+    assert.equal(output.value, down + 'Edit');
+  });
+
+  test(page + ' keeps moves within a heading group and discards stale positions on edits', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {open} = projectFiles(ui);
+    const header = '## Alone\nIntro\n# Next\n';
+    const footer = '\n##\nNotes\n## Other\n## Final';
+    const draft = header + '## First\n## Second' + footer;
+    await open(draft, 'groups.md');
+    get('replace-project').click();
+    const panel = get('move-section');
+    await expandDetails(panel);
+    assert.equal(get('move-source').length, 4);
+    assert.equal(get('move-target').length, 2);
+    choosePosition(ui, 'move-target', 1);
+    get('move-apply').click();
+    assert.equal(get('scope-output').value, header + '## Second\n## First' + footer);
+    await expandDetails(panel);
+    choosePosition(ui, 'move-target', 1);
+    for (const [text, message] of [
+      ['## Single\n# Appendix\n## Extra', /two named/],
+      ['## Work\n~~~\n## Hidden', /code block.*line 2/],
+      ['## Item\n'.repeat(101), /100 sections/],
+    ]) {
+      fill('scope-output', text);
+      assert.ok(!panel.open && get('move-apply').disabled);
+      assert.equal(get('move-target').length, 0);
+      await expandDetails(panel);
+      assert.match(get('move-status').textContent, message);
+      assert.ok(get('move-controls').hidden);
+      get('move-apply').click();
+      assert.equal(get('scope-output').value, text);
+    }
+  });
+
   test(page + ' inserts a removed saved section before a chosen heading and undoes the exact edit', async t => {
     const ui = await openUi(t, standalone);
     const {get, fill, window} = ui;
