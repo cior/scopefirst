@@ -84,9 +84,17 @@ To start fresh instead, save any work you want to keep and choose **Replace curr
 
 To check what changed since you sent an outline, create or reopen a scope, expand **Compare with saved Markdown** below the draft and choose the earlier `.md` export. For example, if the revision cap went from one round to two, select the removed line to see the old wording or the added line to edit the new cap. The file opens read-only and leaves **Previous scope** intact.
 
-Use a UTF-8 Markdown file up to 2 MiB from the same project. Scopefirst compares exact lines (up to 500 per draft) and treats Windows and Unix line endings alike. It cannot verify which client the file belongs to.
+Use a UTF-8 Markdown file up to 2 MiB from the same project. Scopefirst treats Windows and Unix line endings alike. It cannot verify which client the file belongs to.
 
 After editing the current draft, choose **Compare again**. **Clear saved comparison** removes the reference from the page. Changing intake answers, regenerating the scope, opening another project or reloading the page also clears it. Project saves and scope exports exclude the reference and comparison.
+
+### Find changes when sections move
+
+Suppose you moved **Deliverables** to the top, edited **Timing** and deleted **Revision cap**. In **Compare with saved Markdown** or **Compare drafts**, the section summary shows **Edited · Timing** and **Removed · Revision cap**. The move alone leaves **Deliverables** out of the list. Choose a line number to select the whole section in that draft.
+
+The summary matches named `##` headings regardless of order, case or surrounding spaces. It compares the full text including the heading, ignoring blank lines at the end. A renamed section appears as removed and added. For repeated titles, review each occurrence by line number. Text outside named sections appears only in the line comparison.
+
+The summary uses the [section picker’s boundaries](#share-selected-sections) and supports up to 100 named sections per draft, even beyond the 500-line limit for comparing and restoring individual lines. An unclosed code block prevents the section summary. You can still compare lines within the line limit.
 
 ## Reuse wording after an intake change
 
@@ -96,7 +104,7 @@ The page keeps one previous draft when you revise intake answers or regenerate a
 
 To spot lost wording, choose **Compare drafts** under **Previous scope** after creating the new outline. Choose a removed line to select it in the previous draft for copying, or an added line to select it in the current draft for editing. Neither action changes the text.
 
-The comparison matches exact lines, including spaces and blank lines. A rewritten line appears once as removed and once as added. Editing the draft closes the comparison. Run it again to review your changes. Comparison supports up to 500 lines per draft and stays out of project files and exports.
+The line comparison matches exact lines, including spaces and blank lines. A rewritten line appears once as removed and once as added. Editing the draft closes the comparison. Run it again to review your changes. Line comparison supports up to 500 lines per draft. Both comparisons stay out of project files and exports.
 
 Save your work before changing the client, studio or project name. Changing any of those names, replacing the project or reloading the page clears both drafts. **Clear previous scope** removes only the earlier draft.
 

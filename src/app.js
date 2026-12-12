@@ -158,6 +158,7 @@
   const changes = get('changed-lines');
   const comparisonStatus = get('comparison-status');
   function resetComparison() {
+    get('previous-sections').replaceChildren();
     changes.replaceChildren();
     comparisonStatus.textContent = '';
     get('comparison').hidden = true;
@@ -165,14 +166,72 @@
     compare.setAttribute('aria-expanded', 'false');
     compare.textContent = 'Compare drafts';
   }
+  function compareSections(reference, source) {
+    const panel = get(source + '-sections');
+    panel.replaceChildren();
+    const groups = new Map();
+    for (const [side, field] of [['before', reference], ['after', scopeOutput]]) {
+      let sections;
+      try {
+        sections = Scopebox.draftSections(field.value);
+      } catch (error) {
+        const name = field === reference ? source : 'current';
+        panel.textContent = `Cannot compare sections. Check the ${name} draft. ${error.message}`;
+        return;
+      }
+      for (const section of sections) {
+        const key = section.title.toLowerCase();
+        if (!groups.has(key)) groups.set(key, {before: [], after: []});
+        groups.get(key)[side].push(section);
+      }
+    }
+    if (!groups.size) return;
+
+    function selectButton(field, side, section) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'link';
+      button.textContent = `Select ${side} section · line ${section.line}`;
+      button.addEventListener('click', () => {
+        const text = field.value;
+        let start = 0;
+        for (let i = 1; i < section.line; i++) start = text.indexOf('\n', start) + 1;
+        field.focus();
+        field.setSelectionRange(start, start + section.text.length);
+      });
+      return button;
+    }
+    const list = document.createElement('ul');
+    for (const {before, after} of groups.values()) {
+      let label;
+      if (before.length > 1 || after.length > 1) label = 'Repeated heading';
+      else if (!before.length) label = 'Added';
+      else if (!after.length) label = 'Removed';
+      else if (before[0].text !== after[0].text) label = 'Edited';
+      else continue;
+      const item = document.createElement('li');
+      const title = document.createElement('strong');
+      title.textContent = `${label} · ${(after[0] ?? before[0]).title}`;
+      item.append(title, document.createElement('br'));
+      for (const section of before) item.append(selectButton(reference, source, section));
+      for (const section of after) item.append(selectButton(scopeOutput, 'current', section));
+      list.append(item);
+    }
+    const hint = document.createElement('p');
+    hint.textContent = 'Only named ## sections are compared here. Order is ignored.'
+      + (list.childElementCount ? ' Choose a line to select the whole section.' : '');
+    panel.append(list.childElementCount ? 'Section changes' : 'No changes within named sections.', hint);
+    if (list.childElementCount) panel.append(list);
+  }
   function compareDrafts(reference, source, rows) {
     rows.replaceChildren();
+    compareSections(reference, source);
     const maxLines = 500;
     const lines = field => field.value ? field.value.split('\n', maxLines + 1) : [];
     const before = lines(reference);
     const after = lines(scopeOutput);
     if (before.length > maxLines || after.length > maxLines) {
-      return `You can compare up to ${maxLines} lines per draft. Both drafts are unchanged.`;
+      return `Line comparison and restore support up to ${maxLines} lines per draft.`;
     }
 
     // Longest common subsequence keeps insertions from shifting every later match.
@@ -271,6 +330,7 @@
     savedOutput.hidden = true;
     get('clear-saved').hidden = true;
     compareSaved.hidden = true;
+    get('saved-sections').replaceChildren();
     savedLines.replaceChildren();
     savedStatus.textContent = '';
   }
@@ -374,6 +434,7 @@
     get('action-status').textContent = '';
     resetComparison();
     if (!savedOutput.hidden && compareSaved.hidden) {
+      get('saved-sections').replaceChildren();
       savedLines.replaceChildren();
       savedStatus.textContent = 'The current draft changed. Compare again to refresh the results.';
       compareSaved.hidden = false;

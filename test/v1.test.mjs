@@ -599,6 +599,89 @@ for (const standalone of [false, true]) {
     assert.equal(get('scope-output').value, current);
   });
 
+  test(page + ' compares named sections across moves and selects whole sections in either draft', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {save} = projectFiles(ui);
+    for (const [id, value] of Object.entries(sample)) fill(id, value);
+    get('form').requestSubmit();
+    const example = '## Example\n~~~\n## Timing\n~~~';
+    const old = '## Timing\nMay\n### Review\nWeek one';
+    const revised = '## Timing\nJune';
+    const saved = ['# 📦 Earlier', example, old, '## <em>Fee</em>\nOld price'].join('\n\n');
+    const current = ['# 📦 Current', revised, example, '## Support\nOne week'].join('\n');
+    fill('scope-output', current);
+    get('saved-scope').open = true;
+    await chooseMarkdown(ui, saved.replaceAll('\n', '\r\n'));
+    const panel = get('saved-sections');
+    assert.deepEqual([...panel.querySelectorAll('strong')].map(el => el.textContent),
+      ['Edited · Timing', 'Removed · <em>Fee</em>', 'Added · Support']);
+    assert.equal(panel.querySelector('em'), null);
+    assert.doesNotMatch(panel.textContent, /Old price|Example/);
+    const buttons = panel.querySelectorAll('button');
+    assert.equal(buttons.length, 4);
+    for (const [index, id, expected] of [
+      [0, 'saved-output', old], [1, 'scope-output', revised],
+      [2, 'saved-output', '## <em>Fee</em>\nOld price'], [3, 'scope-output', '## Support\nOne week'],
+    ]) {
+      buttons[index].click();
+      const field = get(id);
+      assert.equal(window.document.activeElement, field);
+      assert.equal(field.value.slice(field.selectionStart, field.selectionEnd), expected);
+    }
+    assert.equal((await save('download')).text, current);
+    assert.doesNotMatch((await save()).text, /Old price|<em>|Section changes/);
+    fill('scope-output', [old, example, '## <em>Fee</em>\nOld price'].join('\n'));
+    assert.equal(panel.textContent, '');
+    get('compare-saved').click();
+    assert.match(panel.textContent, /No changes within named sections/);
+    assert.match(get('saved-status').textContent, /removed/);
+    get('clear-saved').click();
+    assert.equal(panel.textContent, '');
+  });
+
+  test(page + ' flags repeated titles without pairing them, even past the line comparison limit', async t => {
+    const {get, fill} = await openUi(t, standalone);
+    for (const [id, value] of Object.entries(sample)) fill(id, value);
+    get('form').requestSubmit();
+    fill('scope-output', 'Text\n'.repeat(500) + '## Phase\nFirst\n## PHASE  \nSecond');
+    get('form').requestSubmit();
+    fill('scope-output', '## Phase\nFirst');
+    const panel = get('previous-sections');
+    get('compare-scopes').click();
+    assert.match(get('comparison-status').textContent, /500 lines/);
+    assert.equal(panel.querySelector('strong').textContent, 'Repeated heading · Phase');
+    const buttons = panel.querySelectorAll('button');
+    assert.equal(buttons.length, 3);
+    assert.match(buttons[1].textContent, /previous section · line 503/);
+    buttons[1].click();
+    const previous = get('previous-output');
+    assert.equal(previous.value.slice(previous.selectionStart, previous.selectionEnd), '## PHASE  \nSecond');
+    get('compare-scopes').click();
+    assert.equal(panel.textContent, '');
+    get('compare-scopes').click();
+    fill('client', 'New client');
+    assert.equal(panel.textContent, '');
+  });
+
+  test(page + ' keeps line comparison available when sections cannot be matched', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    for (const [id, value] of Object.entries(sample)) fill(id, value);
+    get('form').requestSubmit();
+    fill('scope-output', '## Timing\nMay');
+    await chooseMarkdown(ui, '## Timing\n~~~\n## Fee');
+    const panel = get('saved-sections');
+    assert.match(panel.textContent, /saved draft.*line 2/);
+    assert.equal(panel.querySelector('button'), null);
+    assert.ok(get('saved-lines').querySelector('.restore'));
+    await chooseMarkdown(ui, '## Timing\nJune');
+    fill('scope-output', '## Phase\nItem\n'.repeat(101));
+    get('compare-saved').click();
+    assert.match(panel.textContent, /current draft.*100 sections/);
+    assert.ok(get('saved-lines').querySelector('.restore'));
+  });
+
   test(page + ' restores just one block of saved wording and undoes it without changing intake', async t => {
     const ui = await openUi(t, standalone);
     const {get, fill, window} = ui;

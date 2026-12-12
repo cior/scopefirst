@@ -58,6 +58,7 @@
   <button type="button" id="clear-previous" class="link">Clear previous scope</button>
   <p id="previous-status" role="status"></p>
   <div id="comparison" hidden>
+    <div id="previous-sections" class="section-changes" role="status"></div>
     <p id="comparison-status" role="status"></p>
     <div id="changed-lines" class="changes"></div>
   </div>
@@ -95,13 +96,14 @@
 </div>
 <details class="previous" id="saved-scope">
   <summary>Compare with saved Markdown</summary>
-  <p id="saved-hint">Choose an earlier .md export from this project (UTF-8, up to 2 MiB). Check the client before restoring text. Restored wording becomes part of your draft and exports. Each draft can have up to 500 lines.</p>
+  <p id="saved-hint">Choose an earlier .md export from this project (UTF-8, up to 2 MiB). Check the client before restoring text. Restored wording becomes part of your draft and exports. Compare up to 100 named sections per draft. Line comparisons and restores support up to 500 lines per draft.</p>
   <button type="button" class="secondary" id="choose-markdown" aria-describedby="saved-hint">Choose Markdown…</button>
   <input type="file" id="markdown-file" accept=".md" hidden>
   <button type="button" class="link" id="clear-saved" hidden>Clear saved comparison</button>
   <p id="saved-name"></p>
   <textarea id="saved-output" class="output" aria-label="Saved Markdown" readonly hidden></textarea>
   <button type="button" class="secondary" id="compare-saved" hidden>Compare again</button>
+  <div id="saved-sections" class="section-changes" role="status"></div>
   <p id="saved-status" role="status"></p>
   <div id="saved-lines" class="changes"></div>
 </details>
