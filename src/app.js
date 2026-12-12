@@ -40,6 +40,27 @@
   form.addEventListener('input', () => updateQuestions());
   get('copy-questions').addEventListener('click', () => copy(get('question-output'), get('question-status')));
   const scopeOutput = get('scope-output');
+  function updateDraftOverlap() {
+    const match = Scopebox.firstDraftOverlap(scopeOutput.value);
+    get('draft-overlap').hidden = !match;
+    const message = get('draft-overlap-message');
+    if (!match) {
+      message.textContent = '';
+      return;
+    }
+    const label = match.label.length > 120 ? match.label.slice(0, 120) + '…' : match.label;
+    const section = match.source.section === 'deliverables' ? 'Deliverables' : 'Included work';
+    const text = `“${label}” appears under “${section}” on line ${match.source.number} and “Not included” on line ${match.excluded.number}.`;
+    if (message.textContent !== text) message.textContent = text;
+  }
+  function selectDraftItem(side) {
+    const line = Scopebox.firstDraftOverlap(scopeOutput.value)?.[side];
+    if (!line) return;
+    scopeOutput.focus();
+    scopeOutput.setSelectionRange(line.start, line.end);
+  }
+  get('select-source').addEventListener('click', () => selectDraftItem('source'));
+  get('select-exclusion').addEventListener('click', () => selectDraftItem('excluded'));
   // Match inside sentences, but leave ordinary phrases like "to agree on dates" alone.
   const placeholder = /(?<![\p{L}\p{M}\p{N}_])(?:tbd|tbc|to[ \t]+be[ \t]+(?:agreed|confirmed|decided|determined)|to[ \t]+agree(?=\.?[ \t]*$))(?![\p{L}\p{M}\p{N}_])/gimu;
   function updatePlaceholders() {
@@ -70,6 +91,7 @@
   function showScope(draft, {reopened = false} = {}) {
     generatedDraft = reopened ? null : draft;
     scopeOutput.value = draft ?? '';
+    updateDraftOverlap();
     updatePlaceholders();
     get('results').hidden = draft === null;
     resetComparison();
@@ -276,6 +298,7 @@
       savedStatus.textContent = 'The current draft changed. Compare again to refresh the results.';
       compareSaved.hidden = false;
     }
+    updateDraftOverlap();
     updatePlaceholders();
   });
   get('copy-scope').addEventListener('click', () => copy(scopeOutput));

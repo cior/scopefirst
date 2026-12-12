@@ -82,6 +82,40 @@ test('overlap uses whole list items and returns the original exclusion range', a
   });
 });
 
+test('draft overlap uses the first matching exclusion even when sections move or repeat', async () => {
+  const {firstDraftOverlap} = await import('../dist/core.js');
+  const lines = ['# 📦', '## Not included', '  • Home\tPAGE  ', '- Logo', '', '## Deliverables',
+    '- Logo', '## INCLUDED WORK', '* Home page', '## Deliverables', '- Home page'];
+  for (const separator of ['\n', '\r\n']) {
+    const draft = lines.join(separator);
+    const match = firstDraftOverlap(draft);
+    assert.equal(match.label, 'Home PAGE');
+    assert.equal(match.source.section, 'included work');
+    assert.equal(match.source.number, 9);
+    assert.equal(match.excluded.number, 3);
+    for (const line of [match.source, match.excluded]) {
+      assert.equal(draft.slice(line.start, line.end), lines[line.number - 1]);
+    }
+  }
+});
+
+test('draft overlap ignores unrelated headings, prose, partial items and placeholders', async () => {
+  const {firstDraftOverlap} = await import('../dist/core.js');
+  const skip = ['- N/A', '- none', '- TBD.', '- TBC', '- To be confirmed', '-   '];
+  const draft = ['## Included work', ...skip, '- Logo', 'Home page', '### Notes', '- Banner',
+    '## Deliverables', '- Guide', '# Appendix', '- Photo', '## Not included', ...skip,
+    '- Logo design', '- Home page', '- Banner', 'Guide', '- Photo', '## Timing', '- Logo'];
+  assert.equal(firstDraftOverlap(draft.join('\n')), null);
+});
+
+test('draft overlap recognizes pasted bullets inside generated list items', async () => {
+  const {firstDraftOverlap} = await import('../dist/core.js');
+  const draft = scope({...sample, included: '• Home page', excluded: 'Home page'});
+  const {source, excluded} = firstDraftOverlap(draft);
+  assert.equal(draft.slice(source.start, source.end), '- • Home page');
+  assert.equal(draft.slice(excluded.start, excluded.end), '- Home page');
+});
+
 async function openUi(t, standalone) {
   const {buildUi} = await import('../dist/ui.js');
   const page = standalone ? buildUi() : fs.readFileSync('index.html', 'utf8');
@@ -345,6 +379,53 @@ for (const standalone of [false, true]) {
     fill('client', 'Another project');
     assert.ok(compare.hidden);
     assert.equal(get('changed-lines').children.length, 0);
+  });
+
+  test(page + ' selects both sides of draft conflicts independently of intake and exports', async t => {
+    const ui = await openUi(t, standalone);
+    const {window, get, fill} = ui;
+    const {save, open} = projectFiles(ui);
+    for (const [key, value] of Object.entries({...sample, deliverables: 'Style guide'})) fill(key, value);
+    get('form').requestSubmit();
+    const draft = get('scope-output');
+    const warning = get('draft-overlap');
+    const message = get('draft-overlap-message');
+    assert.equal(warning.hidden, true);
+    const edited = draft.value.replace('- Online ordering', '- STYLE guide\n- Home page');
+    fill('scope-output', edited);
+    assert.equal(get('overlap').hidden, true);
+    assert.equal(warning.hidden, false);
+    assert.match(message.textContent, /STYLE guide.*Deliverables.*line \d+.*Not included.*line \d+/);
+    function select(id) {
+      get(id).click();
+      assert.equal(window.document.activeElement, draft);
+      return draft.value.slice(draft.selectionStart, draft.selectionEnd);
+    }
+    assert.equal(select('select-source'), '- Style guide');
+    assert.equal(select('select-exclusion'), '- STYLE guide');
+    assert.equal(draft.value, edited);
+    const project = (await save()).text;
+    assert.equal((await save('download')).text, edited);
+    assert.equal((await save('download-html')).text, renderHtml(edited));
+    assert.doesNotMatch(project, /appears under|draft-overlap/);
+
+    fill('scope-output', edited.replace('- STYLE guide', '- Online ordering'));
+    assert.match(message.textContent, /Home page.*Included work/);
+    assert.equal(select('select-exclusion'), '- Home page');
+    assert.equal(draft.selectionStart, draft.value.lastIndexOf('- Home page'));
+    fill('scope-output', draft.value.replace('- Home page', '- Landing page'));
+    assert.equal(warning.hidden, true);
+    assert.equal(message.textContent, '');
+    await open(project);
+    get('replace-project').click();
+    assert.equal(warning.hidden, false);
+    assert.equal(select('select-source'), '- Style guide');
+    fill('timing', 'May');
+    assert.equal(warning.hidden, true);
+    assert.equal(message.textContent, '');
+    get('form').requestSubmit();
+    assert.equal(warning.hidden, true);
+    assert.equal(get('previous-output').value, edited);
   });
 
   test(page + ' selects draft placeholders in order, preserving surrounding text', async t => {

@@ -32,6 +32,11 @@ export function isPlaceholder(answer: string): boolean {
   return /^(?:tbd|tbc|to agree|to be (?:agreed|confirmed|decided|determined))\.?$/i.test(answer);
 }
 
+export function overlapKey(label: string): string {
+  const key = label.toLowerCase();
+  return key === 'n/a' || key === 'none' || isPlaceholder(key) ? '' : key;
+}
+
 export function firstScopeOverlap(input: Input) {
   const item = (line: string) => line.trim().replace(/^[-*•]\s+/, '').replace(/\s+/g, ' ');
   const keys = (text = '') => new Set(text.split(/[\r\n]/).map(line => item(line).toLowerCase()));
@@ -40,14 +45,52 @@ export function firstScopeOverlap(input: Input) {
   const deliverables = keys(input.deliverables);
   for (const match of input.excluded.matchAll(/[^\r\n]+/g)) {
     const label = item(match[0]);
-    const key = label.toLowerCase();
-    if (!key || key === 'n/a' || key === 'none' || isPlaceholder(key)) continue;
+    const key = overlapKey(label);
+    if (!key) continue;
     const sources = [];
     if (included.has(key)) sources.push('What’s included?');
     if (deliverables.has(key)) sources.push('Deliverables');
     if (sources.length) {
       return {label, sources, start: match.index, end: match.index + match[0].length};
     }
+  }
+  return null;
+}
+
+export function firstDraftOverlap(draft: string) {
+  if (!/^##[ \t]+not included[ \t]*$/im.test(draft)) return null;
+  type Line = {section: string, start: number, end: number, number: number};
+  // Scan both sides independently so sections can be moved or repeated.
+  function* items(excluded: boolean) {
+    let section = '';
+    let number = 0;
+    for (const match of draft.matchAll(/([^\r\n]*)(?:\r\n?|\n|$)/g)) {
+      number++;
+      const line = match[1]!;
+      const heading = /^(#{1,6})(?:[ \t]+(.*))?$/.exec(line);
+      if (heading) {
+        section = heading[1] === '##' ? (heading[2] ?? '').trim().toLowerCase() : '';
+        continue;
+      }
+      const relevant = excluded ? section === 'not included' : section === 'included work' || section === 'deliverables';
+      if (!relevant) continue;
+      const bullet = /^[ \t]*[-*•][ \t]+(.+)$/.exec(line);
+      if (!bullet) continue;
+      // Generated drafts can retain a pasted bullet inside the "- " prefix.
+      const label = bullet[1]!.trim().replace(/^•\s+/, '').replace(/\s+/g, ' ');
+      const key = overlapKey(label);
+      if (!key) continue;
+      yield {key, label, line: {section, number, start: match.index, end: match.index + line.length}};
+    }
+  }
+  const sources = new Map<string, Line>();
+  for (const {key, line} of items(false)) {
+    if (!sources.has(key)) sources.set(key, line);
+  }
+  if (!sources.size) return null;
+  for (const {key, label, line} of items(true)) {
+    const source = sources.get(key);
+    if (source) return {label, source, excluded: line};
   }
   return null;
 }

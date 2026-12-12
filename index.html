@@ -58,7 +58,13 @@
   </div>
 </details>
 <div id="empty" class="empty"><div class="empty-icon">✺</div><h3>Less guessing. More making.</h3><p>Your project outline and change-request message will show up here.</p></div><div id="results" hidden><p class="muted notice">Review the outline with your client. Editable project outline for discussion, not a legal contract or legal advice.</p><div class="section-label"><h3>Project scope</h3><button type="button" id="copy-scope" class="link">Copy</button></div>
-<textarea id="scope-output" class="output" aria-label="Project scope" aria-describedby="placeholder-count"></textarea>
+<textarea id="scope-output" class="output" aria-label="Project scope" aria-describedby="draft-overlap-message placeholder-count"></textarea>
+<div id="draft-overlap" hidden>
+  <strong>Both included and excluded in this draft?</strong>
+  <p id="draft-overlap-message" role="status"></p>
+  <button type="button" class="secondary" id="select-source" aria-describedby="draft-overlap-message">Select included item</button>
+  <button type="button" class="secondary" id="select-exclusion" aria-describedby="draft-overlap-message">Select exclusion</button>
+</div>
 <div id="placeholder-review" hidden>
   <span id="placeholder-count" role="status"></span>
   <button type="button" id="next-placeholder" class="secondary" aria-describedby="placeholder-count">Select next placeholder</button>

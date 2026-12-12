@@ -70,7 +70,13 @@ Save your work before changing the client, studio or project name. Changing any 
 
 Enter `Home page` under **What’s included?** and `- home page` under **Not included**. The page flags the overlap as you type. **Select excluded line** opens **Add more detail** and highlights the line for review. Resolve it to see the next match. You can still create and export a draft with both entries.
 
-The check compares each **Not included** line with **What’s included?** and **Deliverables**. It ignores case, extra spaces, leading list markers (`-`, `*`, `•` followed by whitespace), blank lines, `None`, `N/A` and the placeholders below. It checks only intake answers. It misses paraphrases and changes made directly in the draft. The warning stays out of project files and scope exports.
+The intake check compares each **Not included** line with **What’s included?** and **Deliverables**.
+
+The draft has its own check. For example, if you add `- Style guide` under **Not included** while it's still listed under **Deliverables**, the warning below the draft shows both line numbers. Choose **Select included item** or **Select exclusion** to highlight the line you want to edit. The first conflicting exclusion appears until you resolve it. Editing the draft leaves the intake answers unchanged.
+
+The draft check compares bullet items under `## Not included` with those under `## Included work` and `## Deliverables`, even when you reorder the sections or reopen a project. Keep those headings and put one item per line, starting with `-`, `*` or `•` followed by a space. Renamed sections, prose and paraphrases can go undetected.
+
+Both checks ignore case, extra spaces, leading list markers, blank lines, `None`, `N/A` and whole-item placeholders such as `TBD`. Warnings stay out of project files and scope exports.
 
 ## Follow up on missing details
 
