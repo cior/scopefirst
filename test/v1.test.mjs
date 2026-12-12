@@ -846,3 +846,75 @@ for (const standalone of [false, true]) {
     assert.match(get('project-status').textContent, /2 MiB/);
   });
 }
+
+test('project field rules match the offline form', async t => {
+  const {projectSpec} = await import('../dist/core.js');
+  const {fields, identityFields, multiLine} = projectSpec();
+  const {get} = await openUi(t, false);
+  for (const field of fields) {
+    assert.equal(get(field).tagName, multiLine.includes(field) ? 'TEXTAREA' : 'INPUT', field);
+    assert.equal(get(field).getAttribute('maxlength'), identityFields.includes(field) ? '120' : null, field);
+  }
+});
+
+test('CLI export matches both page downloads after edits without restoring private details', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-export-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const ui = await openUi(t, true);
+  const {save} = projectFiles(ui);
+  for (const [id, value] of Object.entries({...sample, price: 'Original price', fee: 'Internal estimate'})) {
+    ui.fill(id, value);
+  }
+  ui.get('form').requestSubmit();
+  assert.match(ui.get('scope-output').value, /Original price/);
+  const draft = '# Revised scope\n\n- Café **sign**\n- <em>Artwork</em>  ';
+  ui.fill('scope-output', draft);
+  const file = await save();
+  const input = path.join(temp, file.name);
+  const output = path.join(temp, 'scope.html');
+  fs.writeFileSync(input, file.text);
+  const args = ['export', '--project', input];
+  const md = run(...args);
+  assert.equal(md.status, 0, md.stderr);
+  assert.equal(md.stdout, draft);
+  assert.equal(md.stdout, (await save('download')).text);
+  const html = run(...args, '--format', 'html', '--out', output);
+  assert.equal(html.status, 0, html.stderr);
+  const content = fs.readFileSync(output, 'utf8');
+  assert.equal(content, (await save('download-html')).text);
+  assert.match(content, /&lt;em&gt;Artwork/);
+  assert.doesNotMatch(content, /Original price|Internal estimate|Add ordering|Acme Bakery/);
+  assert.equal(run(...args, '--format', 'md', '--out', output).status, 2);
+  assert.equal(fs.readFileSync(output, 'utf8'), content);
+  assert.equal(run(...args, '--out', input).status, 2);
+  assert.equal(fs.readFileSync(input, 'utf8'), file.text);
+});
+
+test('CLI export rejects unusable projects without writing output or echoing project data', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-invalid-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const input = path.join(temp, 'in.json');
+  const output = path.join(temp, 'out.md');
+  const {save} = projectFiles(await openUi(t, true));
+  const project = JSON.parse((await save()).text);
+  project.fields.change = 'Internal note';
+  for (const [source, message] of [
+    ['{"fields":"Internal note"', /valid Scopefirst/],
+    [JSON.stringify({...project, version: 2, draft: 'Internal note'}), /valid Scopefirst/],
+    [JSON.stringify({...project, fields: {}, draft: 'Internal note'}), /valid Scopefirst/],
+    [JSON.stringify(project), /No saved scope/],
+    [JSON.stringify({...project, draft: '  \n'}), /No saved scope/],
+    [JSON.stringify({...project, draft: 'é'.repeat(1024 * 1024)}), /2 MiB/],
+    [Buffer.from([0xff]), /utf-8/i],
+  ]) {
+    fs.writeFileSync(input, source);
+    const result = run('export', '--project', input, '--out', output);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, message);
+    assert.doesNotMatch(result.stderr, /Internal note/);
+    assert.equal(fs.existsSync(output), false);
+  }
+  assert.match(run('export').stderr, /--project is required/);
+  assert.match(run('export', '--project', input, '--format', 'pdf').stderr, /md or html/);
+});

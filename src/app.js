@@ -1,7 +1,7 @@
 (() => {
   const form = document.getElementById('form');
   const get = id => document.getElementById(id);
-  const fields = ['client','provider','project','goal','included','deliverables','excluded','timing','price','assumptions','stakeholders','assets','revisions','change','impact','fee'];
+  const {maxBytes, fields, identityFields} = Scopebox.projectSpec();
   const values = () => Object.fromEntries(fields.map(id => [id, get(id).value]));
   function updateOverlap() {
     const match = Scopebox.firstScopeOverlap(values());
@@ -82,7 +82,6 @@
     get('action-status').textContent = '';
   }
   const previous = get('previous');
-  const identityFields = ['client', 'provider', 'project'];
   const previousOutput = get('previous-output');
   const previousStatus = get('previous-status');
   const compare = get('compare-scopes');
@@ -156,7 +155,6 @@
     compare.textContent = 'Hide comparison';
     comparisonStatus.textContent = compareDrafts(previousOutput, 'previous', changes);
   });
-  const maxBytes = 2 * 1024 * 1024;
   const markdownFile = get('markdown-file');
   const savedOutput = get('saved-output');
   const savedStatus = get('saved-status');
@@ -375,19 +373,6 @@
     saveProject(answers, null, 'scopefirst-template.json', templateStatus);
   });
 
-  function validProject(data) {
-    if (data?.format !== 'scopefirst' || data.version !== 1 || Object.keys(data).length !== 4) return false;
-    const inputs = data.fields;
-    if (!inputs || typeof inputs !== 'object' || Array.isArray(inputs) || Object.keys(inputs).length !== fields.length) return false;
-    for (const id of fields) {
-      const field = get(id);
-      const value = inputs[id];
-      if (typeof value !== 'string' || value.includes('\r')) return false;
-      if (field.maxLength >= 0 && value.length > field.maxLength) return false;
-      if (field.tagName === 'INPUT' && value.includes('\n')) return false;
-    }
-    return data.draft === null || (typeof data.draft === 'string' && !data.draft.includes('\r'));
-  }
   // Templates use the v1 project format. Check the contents, regardless of filename.
   function previewTemplate(data) {
     if (data.draft !== null || fields.some(id => !templateFields.includes(id) && data.fields[id] !== '')) return;
@@ -446,9 +431,8 @@
     reader.onloadend = () => {
       get('open-project').disabled = false;
       if (reader.error) return resetProjectPrompt('Could not read this file. Try opening it again.');
-      let data;
-      try { data = JSON.parse(reader.result); } catch { /* Report invalid files below. */ }
-      if (!validProject(data)) return resetProjectPrompt('Choose a valid Scopefirst v1 project file. Your work is unchanged.');
+      const data = Scopebox.parseProject(reader.result);
+      if (!data) return resetProjectPrompt('Choose a valid Scopefirst v1 project file. Your work is unchanged.');
       pending = data;
       const title = data.fields.project.trim() || 'Untitled project';
       status.textContent = `Ready to open “${title}”.`;

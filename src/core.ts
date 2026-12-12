@@ -1,4 +1,33 @@
 export type Input = Record<string, string | undefined>;
+
+export function projectSpec() {
+  return {
+    maxBytes: 2 * 1024 * 1024,
+    fields: ['client', 'provider', 'project', 'goal', 'included', 'deliverables', 'excluded', 'timing',
+      'price', 'assumptions', 'stakeholders', 'assets', 'revisions', 'change', 'impact', 'fee'],
+    identityFields: ['client', 'provider', 'project'],
+    multiLine: ['goal', 'included', 'deliverables', 'excluded', 'assumptions', 'change', 'impact'],
+  };
+}
+
+export function parseProject(text: string) {
+  let data;
+  try { data = JSON.parse(text); } catch { return null; }
+  if (data?.format !== 'scopefirst' || data.version !== 1 || Object.keys(data).length !== 4) return null;
+  const {fields, identityFields, multiLine} = projectSpec();
+  const inputs = data.fields;
+  if (!inputs || typeof inputs !== 'object' || Array.isArray(inputs) || Object.keys(inputs).length !== fields.length) return null;
+  for (const id of fields) {
+    const value = inputs[id];
+    if (typeof value !== 'string' || value.includes('\r')) return null;
+    if (identityFields.includes(id) && value.length > 120) return null;
+    if (!multiLine.includes(id) && value.includes('\n')) return null;
+  }
+  const draft: unknown = data.draft;
+  if (draft !== null && (typeof draft !== 'string' || draft.includes('\r'))) return null;
+  return {fields: inputs as Record<string, string>, draft};
+}
+
 export function isPlaceholder(answer: string): boolean {
   return /^(?:tbd|tbc|to agree|to be (?:agreed|confirmed|decided|determined))\.?$/i.test(answer);
 }

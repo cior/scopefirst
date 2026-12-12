@@ -80,6 +80,21 @@ The page checks ten intake topics for blanks and whole-field placeholders such a
 
 ## CLI
 
+### Export an edited scope from a saved project
+
+After **Save project**, use the JSON file to produce the same Markdown or printable HTML as the offline page. For example, if you removed a price from the draft, exporting keeps that edit even when the intake still contains the price.
+
+```sh
+node dist/cli.js export --project scopefirst-project.json --out scope.md
+node dist/cli.js export --project scopefirst-project.json --format html --out scope.html
+```
+
+The command uses only the saved draft. It never adds intake answers or change notes. Review the draft before sharing because it includes anything you typed or pasted there. Use a Scopefirst v1 project up to 2 MiB with a nonblank draft. Templates and unfinished intakes without a draft produce an error.
+
+Markdown is the default (`--format md`). Omit `--out` to print the result to standard output. With `--out`, the command refuses to overwrite an existing file.
+
+### Start from a preset or draft a change message
+
 ```sh
 node dist/cli.js outline --preset website --client 'Acme Bakery' --agency 'Northwind Studio'
 node dist/cli.js change --client 'Acme Bakery' --agency 'Northwind Studio' --item 'Add ordering' --impact 'Review schedule' --fee 'To agree'
