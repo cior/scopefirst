@@ -44,7 +44,7 @@
     clearExcerpt();
     updateDraftOverlap();
     updateTiming();
-    updatePrompts();
+    updateMatchCounts();
   }
   function updateDraftOverlap() {
     const match = Scopebox.firstDraftOverlap(scopeOutput.value);
@@ -82,21 +82,21 @@
   bindSelection('timing', Scopebox.draftTimingMismatch);
   const presetPattern = new RegExp(Scopebox.presetPattern, 'g');
   const matches = {
-    placeholder: Scopebox.draftPlaceholders,
-    preset: text => text.matchAll(presetPattern),
+    placeholder: {label: 'possible placeholder', find: Scopebox.draftPlaceholders},
+    preset: {label: 'unedited preset prompt', find: text => text.matchAll(presetPattern)},
+    'empty-section': {label: 'empty section', find: Scopebox.emptyDraftSections},
   };
-  function updatePrompts() {
-    for (const [kind, find] of Object.entries(matches)) {
+  function updateMatchCounts() {
+    for (const [kind, {find, label}] of Object.entries(matches)) {
       let count = 0;
       for (const match of find(scopeOutput.value)) count++;
-      const label = kind === 'preset' ? 'unedited preset prompt' : 'possible placeholder';
       const status = get(kind + '-count');
       get(kind + '-review').hidden = count === 0;
       const text = count ? count + ' ' + label + (count === 1 ? '' : 's') : '';
       if (status.textContent !== text) status.textContent = text;
     }
   }
-  for (const [kind, find] of Object.entries(matches)) {
+  for (const [kind, {find}] of Object.entries(matches)) {
     get('next-' + kind).addEventListener('click', () => {
       const from = scopeOutput.selectionEnd;
       let target;
@@ -109,7 +109,8 @@
       }
       if (!target) return;
       scopeOutput.focus();
-      scopeOutput.setSelectionRange(target.index, target.index + target[0].length);
+      const text = target.heading ?? target[0];
+      scopeOutput.setSelectionRange(target.index, target.index + text.length);
     });
   }
   // A reopened draft may already contain manual edits.
@@ -139,7 +140,7 @@
     updateDraftReview();
     const draftOnly = draft !== null && !fields.some(id => form.contains(get(id)) && get(id).value);
     get('draft-only').hidden = !draftOnly;
-    scopeOutput.setAttribute('aria-describedby', 'draft-overlap-message timing-message placeholder-count preset-count' + (draftOnly ? ' draft-only' : ''));
+    scopeOutput.setAttribute('aria-describedby', 'draft-overlap-message timing-message empty-section-count placeholder-count preset-count' + (draftOnly ? ' draft-only' : ''));
     get('results').hidden = draft === null;
     resetComparison();
     clearSaved();
@@ -426,7 +427,7 @@
       if (fence === 'open') openingLine = i + 1;
       if (fence === 'close') openingLine = 0;
       if (fence) continue;
-      const heading = /^ {0,3}(#{1,2})(?:[ \t]+([\s\S]*))?$/.exec(lines[i]);
+      const heading = Scopebox.sectionHeading(lines[i]);
       if (!heading) continue;
       const last = sections.at(-1);
       if (last && last.end === lines.length) last.end = i;

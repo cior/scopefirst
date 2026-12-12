@@ -94,6 +94,22 @@ test('overlap uses whole list items and returns the original exclusion range', a
   });
 });
 
+test('empty sections use picker boundaries, preserve offsets and treat examples as content', async () => {
+  const {emptyDraftSections} = await import('../dist/core.js');
+  const lines = ['# 📦', '   ## Work', ' ', '\t-', '*', '+', '•', '## Work', '### Details', '- Page',
+    '## Example', '~~~md', '## Sample', '~~~', '## Timing', '# Appendix', 'Notes', '##', '    ## Code',
+    '## Notes', 'N/A', '## Final'];
+  for (const separator of ['\n', '\r\n', '\r']) {
+    const draft = lines.join(separator);
+    const empty = [...emptyDraftSections(draft)];
+    assert.deepEqual(empty.map(entry => entry.number), [2, 15, 22]);
+    for (const {number, index, heading} of empty) {
+      assert.equal(heading, lines[number - 1]);
+      assert.equal(draft.slice(index, index + heading.length), heading);
+    }
+  }
+});
+
 test('timing differences point to just the two values even after moving sections', async () => {
   const {draftTimingMismatch} = await import('../dist/core.js');
   const lines = ['# 📅 Launch', '## TIMING', '', '  June 12  ', '## Intake brief', ' * Target launch window:  May 10  '];
@@ -250,6 +266,33 @@ for (const standalone of [false, true]) {
     await ready;
     return [...get('excerpt-options').querySelectorAll('input')];
   }
+
+  test(page + ' selects empty headings in turn and clears the warning after edits', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {open, save} = projectFiles(ui);
+    const draft = '# 📦\n## Deliverables\n- \n## Timing\nFriday\n## Revision cap';
+    await open(draft, 'scope.md');
+    get('replace-project').click();
+    const field = get('scope-output');
+    const count = get('empty-section-count');
+    const review = get('empty-section-review');
+    assert.ok(!review.hidden);
+    assert.equal(count.textContent, '2 empty sections');
+    field.setSelectionRange(0, 0);
+    for (const expected of ['## Deliverables', '## Revision cap', '## Deliverables']) {
+      get('next-empty-section').click();
+      assert.equal(window.document.activeElement, field);
+      assert.equal(field.value.slice(field.selectionStart, field.selectionEnd), expected);
+    }
+    assert.equal((await save('download')).text, draft);
+    assert.doesNotMatch((await save()).text + (await save('download-html')).text, /empty section/i);
+    fill('scope-output', draft + '\nOne round');
+    assert.equal(count.textContent, '1 empty section');
+    fill('scope-output', field.value.replace('- ', '- Logo'));
+    assert.ok(review.hidden);
+    assert.equal(count.textContent, '');
+  });
 
   test(page + ' copies and exports just the selected draft sections in document order', async t => {
     const ui = await openUi(t, standalone);
@@ -1411,6 +1454,27 @@ test('CLI review lists each conflicting exclusion and counts placeholders withou
   assert.match(report.stdout, /Line 10 .*2 possible placeholders/);
   assert.match(report.stdout, /Line 14 .*preset prompt/);
   assert.doesNotMatch(report.stdout, /Private|Logo|Travel|Fee|exclusions/i);
+  assert.equal(fs.readFileSync(file, 'utf8'), draft);
+});
+
+test('CLI review reports empty sections in line order without quoting headings', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-empty-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const file = path.join(temp, 'scope.md');
+  const draft = ['## Private TBD', '## Example', '~~~', '## Example heading', '~~~',
+    '## Private', '-', '## Private', '  '].join('\r\n');
+  fs.writeFileSync(file, draft);
+  const args = ['review', '--markdown', file];
+  const result = run(...args, '--format', 'json');
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).findings, [
+    {kind: 'empty-section', line: 1}, {kind: 'placeholder', line: 1, count: 1},
+    {kind: 'empty-section', line: 6}, {kind: 'empty-section', line: 8},
+  ]);
+  const report = run(...args);
+  assert.equal(report.status, 1, report.stderr);
+  assert.match(report.stdout, /Line 6 — Empty section/);
+  assert.doesNotMatch(report.stdout + report.stderr, /Private|Example/);
   assert.equal(fs.readFileSync(file, 'utf8'), draft);
 });
 

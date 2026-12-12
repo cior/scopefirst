@@ -85,6 +85,37 @@ export function createFenceReader() {
   };
 }
 
+// The section picker and empty-section review use the same boundaries.
+export function sectionHeading(line: string) {
+  return /^ {0,3}(#{1,2})(?:[ \t]+([\s\S]*))?$/.exec(line);
+}
+
+export function* emptyDraftSections(draft: string) {
+  if (!draft.includes('##')) return;
+  const readFence = createFenceReader();
+  let pending: {number: number, index: number, heading: string} | undefined;
+  let number = 0;
+  for (const match of draft.matchAll(/([^\r\n]*)(?:\r\n?|\n|$)/g)) {
+    number++;
+    const line = match[1]!;
+    // A fenced example is content, even when it contains apparent headings.
+    if (readFence(line)) {
+      pending = undefined;
+      continue;
+    }
+    const heading = sectionHeading(line);
+    if (heading) {
+      if (pending) yield pending;
+      pending = heading[1] === '##' && heading[2]?.trim()
+        ? {number, index: match.index, heading: line}
+        : undefined;
+    } else if (pending && !/^[-*+•]?$/.test(line.trim())) {
+      pending = undefined;
+    }
+  }
+  if (pending) yield pending;
+}
+
 export function* draftLines(draft: string) {
   const readFence = createFenceReader();
   let section = '';
