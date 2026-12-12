@@ -32,7 +32,7 @@ The check looks for whole words and phrases in the current draft, ignoring case.
 
 If you delete the last item under `## Deliverables` and leave the heading, the editor counts an empty section. Choose **Select next empty section** to highlight the heading. Add the missing text or remove the heading. The button cycles through the draft, and the count updates as you edit. You can still export the draft as written.
 
-The editor and CLI check named `##` sections using the same boundaries as **Share selected sections**. Blank lines and lone bullet markers (`-`, `*`, `+`, `•`) leave a section empty. A subsection heading or fenced example counts as content. The check cannot tell whether a section is complete or a heading is missing.
+The editor and CLI check named `##` sections using the same boundaries as **Share selected sections**. Blank lines and lone bullet markers (`-`, `*`, `+`, `•`) leave a section empty. A subsection heading or fenced example counts as content. The check cannot judge completeness. To catch a deleted heading, [require it in the CLI review](#check-for-missing-or-repeated-headings).
 
 ## Catch a date changed in only one place
 
@@ -139,11 +139,25 @@ node dist/cli.js review --project scopefirst-project.json --format json
 
 For example, if line 8 includes a logo and line 14 excludes the same item, the report says `Line 14 — Excluded item also included on line 8`. It lists each conflicting exclusion with its first matching inclusion, counts possible placeholders like `TBD` per line and flags lines with unchanged bracketed prompts from any `outline` preset.
 
-Use one UTF-8 file up to 2 MiB with a nonblank draft. Line numbers start at 1 in the draft. The default output is text. JSON returns a `findings` array with a `kind` and `line` per finding. A `timing` finding gives the Timing line in `line` and the target launch window line in `launchLine`. A `placeholder` adds `count`, an `overlap` adds `includedLine` and a `preset` marks an unchanged prompt. An `unclosed-fence` points to the opening line of an unfinished code block.
+Use one UTF-8 file up to 2 MiB with a nonblank draft. Line numbers start at 1 in the draft. The default output is text. JSON returns a `findings` array with a `kind` and, for findings tied to draft text, a `line`. A `timing` finding gives the Timing line in `line` and the target launch window line in `launchLine`. A `placeholder` adds `count`, an `overlap` adds `includedLine` and a `preset` marks an unchanged prompt. An `unclosed-fence` points to the opening line of an unfinished code block.
 
 An `empty-section` finding points to the heading line and omits the heading text.
 
 The command exits with `0` for no matches, `1` for findings and `2` for an input or command error. Review the wording yourself even after a clean result. The same heading and bullet rules as the offline page apply, so paraphrases, renamed sections and partially rewritten prompts can slip through.
+
+### Check for missing or repeated headings
+
+If you delete the whole revision cap section, the empty-section check has no heading to flag. Tell `review` which sections you expect to appear exactly once.
+
+```sh
+node dist/cli.js review --markdown scope.md --require-section Deliverables --require-section 'Revision cap'
+```
+
+Here, `Missing section for --require-section #2` means the draft lacks `## Revision cap`. A repeated heading points to both the first and the repeated line. A heading with no content beneath it still triggers the usual empty-section warning.
+
+Repeat `--require-section` for each distinct title. It works with `--markdown` and `--project`. Matching ignores case and surrounding spaces and skips fenced examples, `#` titles and `###` subheadings. Without the flag, no headings are required.
+
+Both findings use exit code 1. In JSON, `requirement` is the position of the flag starting at 1. A `duplicate-section` includes `line` and `firstLine`. A `missing-section` has no line number and appears after all line-specific findings. Reports omit the titles.
 
 ### Share selected sections from the command line
 

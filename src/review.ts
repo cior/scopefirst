@@ -1,4 +1,4 @@
-import {createFenceReader, draftOverlaps, draftPlaceholders, draftTimingMismatch, emptyDraftSections, inline} from './core.js';
+import {createFenceReader, draftOverlaps, draftPlaceholders, draftTimingMismatch, emptyDraftSections, inline, sectionHeading} from './core.js';
 
 const presets = {
   website: {
@@ -40,6 +40,8 @@ const prompts = [...Object.values(presets), common]
 export const presetPattern = new RegExp(prompts.map(text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'));
 
 type Finding =
+  | {kind: 'missing-section', requirement: number}
+  | {kind: 'duplicate-section', requirement: number, line: number, firstLine: number}
   | {kind: 'empty-section', line: number}
   | {kind: 'unclosed-fence', line: number}
   | {kind: 'placeholder', line: number, count: number}
@@ -47,9 +49,10 @@ type Finding =
   | {kind: 'timing', line: number, launchLine: number}
   | {kind: 'overlap', line: number, includedLine: number};
 
-export function reviewDraft(draft: string): Finding[] {
+export function reviewDraft(draft: string, required: ReadonlyMap<string, number> = new Map()): Finding[] {
   if (!draft.trim() || draft.includes('\0')) throw new Error('Choose a nonblank text draft');
   const findings: Finding[] = [];
+  const firstLines = new Map<number, number>();
   const mismatch = draftTimingMismatch(draft);
   const emptySections = emptyDraftSections(draft);
   let empty = emptySections.next().value;
@@ -64,6 +67,16 @@ export function reviewDraft(draft: string): Finding[] {
     const fence = readFence(text);
     if (fence === 'open') opening = {line, index: findings.length};
     if (fence === 'close') opening = undefined;
+    if (required.size && !fence) {
+      const heading = sectionHeading(text);
+      const title = heading?.[1] === '##' ? heading[2]?.trim().toLowerCase() : undefined;
+      const requirement = title ? required.get(title) : undefined;
+      if (requirement !== undefined) {
+        const firstLine = firstLines.get(requirement);
+        if (firstLine === undefined) firstLines.set(requirement, line);
+        else findings.push({kind: 'duplicate-section', requirement, line, firstLine});
+      }
+    }
     if (empty?.number === line) {
       findings.push({kind: 'empty-section', line});
       empty = emptySections.next().value;
@@ -83,14 +96,19 @@ export function reviewDraft(draft: string): Finding[] {
     }
   }
   if (opening) findings.splice(opening.index, 0, {kind: 'unclosed-fence', line: opening.line});
+  for (const requirement of required.values()) {
+    if (!firstLines.has(requirement)) findings.push({kind: 'missing-section', requirement});
+  }
   return findings;
 }
 
 export function reviewText(findings: Finding[]): string {
   if (!findings.length) return 'No matching placeholders, preset prompts, empty sections, timing differences, overlapping items or unclosed code blocks found.\n';
   return findings.map(finding => {
+    if (finding.kind === 'missing-section') return `Missing section for --require-section #${finding.requirement}`;
     const prefix = 'Line ' + finding.line + ' — ';
     switch (finding.kind) {
+      case 'duplicate-section': return prefix + `Repeated heading for --require-section #${finding.requirement}, first seen on line ${finding.firstLine}`;
       case 'empty-section': return prefix + 'Empty section. Add content or remove the heading';
       case 'unclosed-fence': return prefix + 'Close the code block that starts here';
       case 'placeholder': return prefix + (finding.count === 1 ? '1 possible placeholder' : finding.count + ' possible placeholders');

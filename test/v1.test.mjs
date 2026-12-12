@@ -1529,6 +1529,55 @@ test('CLI review lists each conflicting exclusion and counts placeholders withou
   assert.equal(fs.readFileSync(file, 'utf8'), draft);
 });
 
+test('CLI review requires each requested heading once and keeps titles out of reports', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-required-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const file = path.join(temp, 'scope.md');
+  const draft = ['# Private terms', '### Private terms', '~~~md', '## Private terms', '## Timing', '~~~',
+    '   ## TIMING  ', 'Monday', '## Timing', 'Friday', '## Work', '-'].join('\r\n');
+  fs.writeFileSync(file, draft);
+  const args = ['review', '--markdown', file, '--require-section', 'Private terms',
+    '--require-section', ' timing ', '--require-section', 'Work', '--require-section', 'Fee'];
+  const result = run(...args, '--format', 'json');
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {findings: [
+    {kind: 'duplicate-section', requirement: 2, line: 9, firstLine: 7},
+    {kind: 'empty-section', line: 11},
+    {kind: 'missing-section', requirement: 1},
+    {kind: 'missing-section', requirement: 4},
+  ]});
+  const report = run(...args);
+  assert.equal(report.status, 1, report.stderr);
+  assert.match(report.stdout, /Line 9 .*--require-section #2.*line 7/);
+  assert.match(report.stdout, /Missing section for --require-section #1/);
+  assert.doesNotMatch(report.stdout + report.stderr, /Private|Timing|Monday|Friday|Fee/i);
+  assert.equal(fs.readFileSync(file, 'utf8'), draft);
+  const complete = draft + '\nGuide\n## Fee\nFixed\n## Private terms\nSee appendix';
+  fs.writeFileSync(file, complete);
+  assert.equal(run('review', '--markdown', file).status, 0);
+  fs.writeFileSync(file, complete.replace('## Timing\r\nFriday', 'Friday'));
+  assert.equal(run(...args).status, 0);
+});
+
+test('CLI review rejects invalid requirements and ignores headings in unclosed examples', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-required-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const file = path.join(temp, 'scope.md');
+  fs.writeFileSync(file, 'Example\n```md\n## Private');
+  const args = ['review', '--markdown', file, '--require-section', 'Private'];
+  const result = run(...args, '--format', 'json');
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).findings, [
+    {kind: 'unclosed-fence', line: 2}, {kind: 'missing-section', requirement: 1},
+  ]);
+  for (const extra of [[], ['  '], [' private '], ['Private\nTerms']]) {
+    const invalid = run(...args, '--require-section', ...extra);
+    assert.equal(invalid.status, 2);
+    assert.equal(invalid.stdout, '');
+    assert.doesNotMatch(invalid.stderr, /Private/i);
+  }
+});
+
 test('CLI review reports empty sections in line order without quoting headings', t => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-empty-'));
   t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
@@ -1636,6 +1685,11 @@ test('CLI review checks only the edited project draft and keeps intake answers a
   assert.equal(result.status, 1, result.stderr);
   assert.equal(result.stderr, '');
   assert.deepEqual(JSON.parse(result.stdout), {findings: [{kind: 'placeholder', line: 2, count: 1}]});
+  const required = run(...args, '--require-section', 'Revision cap');
+  assert.equal(required.status, 1, required.stderr);
+  assert.deepEqual(JSON.parse(required.stdout).findings, [
+    {kind: 'placeholder', line: 2, count: 1}, {kind: 'missing-section', requirement: 1},
+  ]);
   ui.fill('scope-output', scope(sample));
   const saved = (await save()).text;
   assert.match(saved, /Internal note TBD/);
@@ -1644,6 +1698,7 @@ test('CLI review checks only the edited project draft and keeps intake answers a
   const clean = run(...args);
   assert.equal(clean.status, 0, clean.stderr);
   assert.deepEqual(JSON.parse(clean.stdout), {findings: []});
+  assert.equal(run(...args, '--require-section', 'Revision cap').status, 0);
   assert.equal(fs.readFileSync(file, 'utf8'), saved);
   const wrongMode = run('review', '--markdown', file);
   assert.equal(wrongMode.status, 2);
