@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
-import {scope, changeMessage, checklist, parseProject, projectSpec, renderHtml} from './core.js';
+import {scope, changeMessage, checklist, parseProject, projectSpec, draftSections, renderHtml} from './core.js';
 import {outlinePrompts, reviewDraft, reviewText} from './review.js';
 import {buildUi} from './ui.js';
-const help=`scopefirst ui --out scopefirst-ui.html\nscopefirst export --project FILE [--format md|html] [--out FILE]\nscopefirst review (--markdown FILE | --project FILE) [--format text|json]\nscopefirst outline --preset website|webapp|retainer|audit --client NAME --agency NAME [--out FILE]\nscopefirst change --client NAME --agency NAME --item TEXT --impact TEXT [--fee TEXT]\nscopefirst checklist`;
+const help=`scopefirst ui --out scopefirst-ui.html\nscopefirst export --project FILE [--format md|html] [--out FILE]\nscopefirst excerpt (--markdown FILE | --project FILE) --section TITLE [--section TITLE ...] [--format md|html] [--out FILE]\nscopefirst review (--markdown FILE | --project FILE) [--format text|json]\nscopefirst outline --preset website|webapp|retainer|audit --client NAME --agency NAME [--out FILE]\nscopefirst change --client NAME --agency NAME --item TEXT --impact TEXT [--fee TEXT]\nscopefirst checklist`;
 
 function readText(file: string, kind: 'Project' | 'Markdown'): string {
   const {maxBytes} = projectSpec();
@@ -31,17 +31,53 @@ function readDraft(file: string): string {
   return project.draft;
 }
 
+function excerpt(draft: string, titles: string[]): string {
+  if (!draft.trim() || draft.includes('\0')) throw new Error('Choose a nonblank text draft');
+  const sections = draftSections(draft);
+  const selected = new Set<string>();
+  for (const [index, title] of titles.entries()) {
+    const key = title.trim().toLowerCase();
+    const option = `--section #${index + 1}`;
+    if (!key) throw new Error(`${option} needs a heading title`);
+    if (selected.has(key)) throw new Error(`${option} repeats an earlier selection`);
+    const matches = sections.filter(section => section.title.toLowerCase() === key);
+    if (!matches.length) throw new Error(`${option} has no matching ## heading`);
+    if (matches.length > 1) {
+      throw new Error(`${option} matches multiple headings on lines ${matches.map(s => s.line).join(', ')}. Choose by line in the offline page.`);
+    }
+    selected.add(key);
+  }
+  return sections.filter(section => selected.has(section.title.toLowerCase())).map(section => section.text).join('\n\n');
+}
+
 try {
  const [command,...args]=process.argv.slice(2);if(!command||command==='--help'){console.log(help);}else{
- const allowed:Record<string,string[]>={ui:['out'],review:['markdown','project','format'],export:['project','format','out'],outline:['preset','client','agency','out'],change:['client','agency','item','impact','fee'],checklist:[]};if(!allowed[command])throw new Error('Unknown command');
- const flags:Record<string,string>={};for(let i=0;i<args.length;i++){const arg=args[i]!;if(!arg.startsWith('--')||!allowed[command]!.includes(arg.slice(2))||Object.hasOwn(flags,arg.slice(2)))throw new Error(`Invalid option: ${arg}`);const value=args[++i];if(!value||value.startsWith('--'))throw new Error(`Missing value for ${arg}`);flags[arg.slice(2)]=value;}
+ const allowed:Record<string,string[]>={ui:['out'],review:['markdown','project','format'],export:['project','format','out'],excerpt:['markdown','project','section','format','out'],outline:['preset','client','agency','out'],change:['client','agency','item','impact','fee'],checklist:[]};if(!allowed[command])throw new Error('Unknown command');
+ const flags: Record<string, string> = {};
+ const titles: string[] = [];
+ for (let i = 0; i < args.length; i++) {
+   const arg = args[i]!;
+   const name = arg.slice(2);
+   if (!arg.startsWith('--') || !allowed[command]!.includes(name) || Object.hasOwn(flags, name)) {
+     throw new Error(`Invalid option: ${arg}`);
+   }
+   const value = args[++i];
+   if (!value || value.startsWith('--')) throw new Error(`Missing value for ${arg}`);
+   if (name === 'section') titles.push(value);
+   else flags[name] = value;
+ }
  const req=(name:string):string=>{const value=flags[name];if(!value?.trim())throw new Error(`--${name} is required`);return value;};
  const write=(text:string)=>{if(flags.out){fs.writeFileSync(flags.out,text,{flag:'wx',mode:0o600});console.log(`Wrote ${flags.out}`);}else process.stdout.write(text);};
+ const inputDraft = () => {
+   if (!!flags.markdown === !!flags.project) throw new Error('Choose exactly one of --markdown or --project');
+   return flags.project ? readDraft(req('project')) : readMarkdown(req('markdown'));
+ };
  if(command==='ui'){req('out');write(buildUi());}
- else if (command === 'export') {
+ else if (command === 'export' || command === 'excerpt') {
    const format = flags.format ?? 'md';
    if (format !== 'md' && format !== 'html') throw new Error('Use --format md or html');
-   const draft = readDraft(req('project'));
+   if (command === 'excerpt' && !titles.length) throw new Error('Choose at least one --section TITLE');
+   const draft = command === 'excerpt' ? excerpt(inputDraft(), titles) : readDraft(req('project'));
    write(format === 'html' ? renderHtml(draft) : draft);
  }
  else if(command==='checklist'){write('# Scope-clarity checklist\n\n'+checklist.map(item=>`- [ ] ${item}`).join('\n')+'\n');}
@@ -53,8 +89,7 @@ try {
  else if (command === 'review') {
    const format = flags.format ?? 'text';
    if (format !== 'text' && format !== 'json') throw new Error('Use --format text or json');
-   if (!!flags.markdown === !!flags.project) throw new Error('Choose exactly one of --markdown or --project');
-   const draft = flags.project ? readDraft(req('project')) : readMarkdown(req('markdown'));
+   const draft = inputDraft();
    const findings = reviewDraft(draft);
    write(format === 'json' ? JSON.stringify({findings}) + '\n' : reviewText(findings));
    if (findings.length) process.exitCode = 1;

@@ -257,15 +257,16 @@ function chooseMarkdown({window, get}, text, name = 'earlier.md') {
   }
 }
 
+async function showSections(get) {
+  const panel = get('excerpt');
+  const ready = new Promise(resolve => panel.addEventListener('toggle', resolve, {once: true}));
+  panel.open = true;
+  await ready;
+  return [...get('excerpt-options').querySelectorAll('input')];
+}
+
 for (const standalone of [false, true]) {
   const page = standalone ? 'offline bundle' : 'source page';
-  async function showSections(get) {
-    const panel = get('excerpt');
-    const ready = new Promise(resolve => panel.addEventListener('toggle', resolve, {once: true}));
-    panel.open = true;
-    await ready;
-    return [...get('excerpt-options').querySelectorAll('input')];
-  }
 
   test(page + ' selects empty headings in turn and clears the warning after edits', async t => {
     const ui = await openUi(t, standalone);
@@ -1365,6 +1366,77 @@ test('project field rules match the offline form', async t => {
     assert.equal(get(field).tagName, multiLine.includes(field) ? 'TEXTAREA' : 'INPUT', field);
     assert.equal(get(field).getAttribute('maxlength'), identityFields.includes(field) ? '120' : null, field);
   }
+});
+
+test('CLI excerpt matches the offline selection for Markdown and saved projects', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-excerpt-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const ui = await openUi(t, true);
+  const {save} = projectFiles(ui);
+  for (const [id, value] of Object.entries({...sample, price: 'Internal estimate'})) ui.fill(id, value);
+  ui.get('form').requestSubmit();
+  const work = '## Included work\n- Edited page\n### Example\n~~~md\n## Timing\n<sample>\n~~~';
+  const draft = ['# Private title', work, ' ', '## Budget', 'Internal estimate',
+    '## Timing', 'Friday  ', '# Appendix', 'Private notes'].join('\n');
+  ui.fill('scope-output', draft);
+  const boxes = await showSections(ui.get);
+  boxes[0].click();
+  boxes[2].click();
+  const expected = work + '\n\n## Timing\nFriday  ';
+  assert.equal((await save('excerpt-md')).text, expected);
+  const md = path.join(temp, 'scope.md');
+  const project = path.join(temp, 'project.json');
+  const output = path.join(temp, 'selection.html');
+  fs.writeFileSync(md, draft.replaceAll('\n', '\r\n'));
+  fs.writeFileSync(project, (await save()).text);
+  const selection = ['--section', ' timing ', '--section', 'INCLUDED WORK'];
+  const preview = run('excerpt', '--markdown', md, ...selection);
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.equal(preview.stdout, expected);
+  const args = ['excerpt', '--project', project, ...selection, '--format', 'html', '--out', output];
+  const html = run(...args);
+  assert.equal(html.status, 0, html.stderr);
+  const content = fs.readFileSync(output, 'utf8');
+  assert.equal(content, (await save('excerpt-html')).text);
+  assert.doesNotMatch(content, /Private|Budget|Internal estimate|Acme Bakery|Add ordering/);
+  assert.equal(run(...args).status, 2);
+  assert.equal(fs.readFileSync(output, 'utf8'), content);
+  assert.match(run('excerpt', '--markdown', project, ...selection).stderr, /Use --project/);
+});
+
+test('CLI excerpt rejects incomplete or ambiguous selections without leaking a partial draft', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-selection-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const input = path.join(temp, 'scope.md');
+  const output = path.join(temp, 'excerpt.md');
+  const draft = '## Work\nPrivate wording\n## Price\nFirst\n## PRICE\nSecond';
+  const work = ['--section', 'Work'];
+  for (const [source, options, message] of [
+    [draft, [], /at least one --section/],
+    [draft, ['--section', '  '], /heading title/],
+    [draft, [...work, '--section', 'work'], /repeats/],
+    [draft, [...work, '--section', 'Private heading'], /#2 has no matching/],
+    [draft, [...work, '--section', 'Price'], /#2 matches multiple headings on lines 3, 5/],
+    [draft, [...work, '--project', input], /exactly one/],
+    [draft, [...work, '--markdown', input], /Invalid option/],
+    [draft, [...work, '--format', 'pdf'], /md or html/],
+    [draft + '\n~~~\n## More', work, /code block.*line 7/],
+    [draft + '\n## Other'.repeat(98), work, /100 sections/],
+    [draft + '\0', work, /text draft/],
+  ]) {
+    fs.writeFileSync(input, source);
+    const result = run('excerpt', '--markdown', input, ...options, '--out', output);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, message);
+    assert.doesNotMatch(result.stderr, /Private|Work|Price/i);
+    assert.equal(fs.existsSync(output), false);
+  }
+  fs.writeFileSync(input, draft);
+  const result = run('excerpt', '--markdown', input, ...work, '--section', 'Missing');
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, '');
+  assert.match(run('export', '--project', input, ...work).stderr, /Invalid option/);
 });
 
 test('CLI export matches both page downloads after edits without restoring private details', async t => {

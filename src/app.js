@@ -417,30 +417,11 @@
   excerpt.addEventListener('toggle', () => {
     if (!excerpt.open || options.childElementCount) return;
     const count = get('excerpt-count');
-    const lines = scopeOutput.value.split('\n');
-    const sections = [];
-    const readFence = Scopebox.createFenceReader();
-    let openingLine = 0;
-    // Identify repeated headings by position. A new document title ends the last section.
-    for (let i = 0; i < lines.length; i++) {
-      const fence = readFence(lines[i]);
-      if (fence === 'open') openingLine = i + 1;
-      if (fence === 'close') openingLine = 0;
-      if (fence) continue;
-      const heading = Scopebox.sectionHeading(lines[i]);
-      if (!heading) continue;
-      const last = sections.at(-1);
-      if (last && last.end === lines.length) last.end = i;
-      const title = heading[2]?.trim();
-      if (heading[1] !== '##' || !title) continue;
-      if (sections.length === 100) {
-        count.textContent = 'Choose from a draft with up to 100 sections.';
-        return;
-      }
-      sections.push({title, start: i, end: lines.length});
-    }
-    if (openingLine) {
-      count.textContent = 'Close the code block that starts on line ' + openingLine + ' before selecting sections.';
+    let sections;
+    try {
+      sections = Scopebox.draftSections(scopeOutput.value);
+    } catch (error) {
+      count.textContent = error.message;
       return;
     }
     if (!sections.length) {
@@ -449,10 +430,7 @@
     }
     function updatePreview() {
       const selected = sections.filter(section => section.box.checked);
-      preview.value = selected.map(({start, end}) => {
-        while (end > start + 1 && !lines[end - 1].trim()) end--;
-        return lines.slice(start, end).join('\n');
-      }).join('\n\n');
+      preview.value = selected.map(section => section.text).join('\n\n');
       count.textContent = selected.length + ' of ' + sections.length + ' selected';
       get('excerpt-result').hidden = !selected.length;
       excerptStatus.textContent = '';
@@ -463,7 +441,7 @@
       box.type = 'checkbox';
       section.box = box;
       box.addEventListener('change', updatePreview);
-      label.append(box, section.title + ' · line ' + (section.start + 1));
+      label.append(box, section.title + ' · line ' + section.line);
       options.append(label);
     }
     updatePreview();

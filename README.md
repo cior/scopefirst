@@ -145,6 +145,21 @@ An `empty-section` finding points to the heading line and omits the heading text
 
 The command exits with `0` for no matches, `1` for findings and `2` for an input or command error. Review the wording yourself even after a clean result. The same heading and bullet rules as the offline page apply, so paraphrases, renamed sections and partially rewritten prompts can slip through.
 
+### Share selected sections from the command line
+
+To send a collaborator just the deliverables and timing, preview the excerpt in your terminal. You can use either a Markdown draft or the edited draft in a saved project.
+
+```sh
+node dist/cli.js excerpt --markdown scope.md --section Deliverables --section Timing
+node dist/cli.js excerpt --project scopefirst-project.json --section 'Included work' --section Timing --format html --out handoff.html
+```
+
+Repeat `--section` for each complete `##` heading title, without the hashes. Matching ignores case and surrounding spaces. Sections stay in draft order. As in the offline picker, each includes its subsections and fenced examples up to but excluding the next `#` or `##` heading. Review the selected text for private details before sharing it.
+
+Use one UTF-8 file up to 2 MiB with at most 100 named sections. If a requested heading is missing or ambiguous, a selection repeats, or a code fence is left open, the command exits with code 2 without writing an excerpt. For repeated headings, use **Share selected sections** in the offline page to choose by line number.
+
+Markdown is the default. Use `--format html` for printable HTML. Omit `--out` for standard output or choose a new filename to avoid overwriting existing work.
+
 ### Export an edited scope from a saved project
 
 After **Save project**, use the JSON file to produce the same Markdown or printable HTML as the offline page. For example, if you removed a price from the draft, exporting keeps that edit even when the intake still contains the price.

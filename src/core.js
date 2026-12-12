@@ -99,6 +99,46 @@ function createFenceReader() {
 function sectionHeading(line) {
     return /^ {0,3}(#{1,2})(?:[ \t]+([\s\S]*))?$/.exec(line);
 }
+// Keep headings distinct by position so the offline picker can show repeated titles.
+function draftSections(draft) {
+    const lines = draft.split(/\r\n?|\n/);
+    const sections = [];
+    const readFence = createFenceReader();
+    let openingLine = 0;
+    let current;
+    function finish(end) {
+        if (!current)
+            return;
+        const { title, start } = current;
+        while (end > start + 1 && !lines[end - 1].trim())
+            end--;
+        sections.push({ title, line: start + 1, text: lines.slice(start, end).join('\n') });
+        current = undefined;
+    }
+    for (const [i, line] of lines.entries()) {
+        const fence = readFence(line);
+        if (fence === 'open')
+            openingLine = i + 1;
+        if (fence === 'close')
+            openingLine = 0;
+        if (fence)
+            continue;
+        const heading = sectionHeading(line);
+        if (!heading)
+            continue;
+        finish(i);
+        const title = heading[2]?.trim();
+        if (heading[1] !== '##' || !title)
+            continue;
+        if (sections.length === 100)
+            throw new Error('Choose from a draft with up to 100 sections.');
+        current = { title, start: i };
+    }
+    if (openingLine)
+        throw new Error(`Close the code block that starts on line ${openingLine} before selecting sections.`);
+    finish(lines.length);
+    return sections;
+}
 function* emptyDraftSections(draft) {
     if (!draft.includes('##'))
         return;
@@ -381,5 +421,5 @@ ${blocks.join('\n')}
 }
 const checklist = ['Confirm the project goal and intended audience.', 'List deliverables and explicit exclusions.', 'Identify stakeholders and existing assets.', 'Agree a launch window and any revision cap.', 'Record assumptions, pricing, and how change requests are handled.', 'Review the editable outline together before work begins.'];
 
-globalThis.Scopebox = Object.freeze({createFenceReader, sectionHeading, emptyDraftSections, scope, changeMessage, renderHtml, intakeQuestions, firstScopeOverlap, firstDraftOverlap, draftTimingMismatch, draftPlaceholders, projectSpec, parseProject, presetPattern: /\[Describe the website audience and purpose\]|\\\[Describe the website audience and purpose\\\]|\[List pages and included design work\]|\\\[List pages and included design work\\\]|\[List pages and handoff materials\]|\\\[List pages and handoff materials\\\]|\[Describe the users and problem\]|\\\[Describe the users and problem\\\]|\[List agreed workflows and integrations\]|\\\[List agreed workflows and integrations\\\]|\[List features and handoff materials\]|\\\[List features and handoff materials\\\]|\[Describe the ongoing support objective\]|\\\[Describe the ongoing support objective\\\]|\[List recurring services and service window\]|\\\[List recurring services and service window\\\]|\[List recurring outputs and reporting cadence\]|\\\[List recurring outputs and reporting cadence\\\]|\[Describe the audit objective and boundaries\]|\\\[Describe the audit objective and boundaries\\\]|\[List the systems and review activities\]|\\\[List the systems and review activities\\\]|\[List findings and review materials\]|\\\[List findings and review materials\\\]|\[List exclusions\]|\\\[List exclusions\\\]|\[List assumptions\]|\\\[List assumptions\\\]|\[Agree revision cap\]|\\\[Agree revision cap\\\]/});
+globalThis.Scopebox = Object.freeze({createFenceReader, sectionHeading, draftSections, emptyDraftSections, scope, changeMessage, renderHtml, intakeQuestions, firstScopeOverlap, firstDraftOverlap, draftTimingMismatch, draftPlaceholders, projectSpec, parseProject, presetPattern: /\[Describe the website audience and purpose\]|\\\[Describe the website audience and purpose\\\]|\[List pages and included design work\]|\\\[List pages and included design work\\\]|\[List pages and handoff materials\]|\\\[List pages and handoff materials\\\]|\[Describe the users and problem\]|\\\[Describe the users and problem\\\]|\[List agreed workflows and integrations\]|\\\[List agreed workflows and integrations\\\]|\[List features and handoff materials\]|\\\[List features and handoff materials\\\]|\[Describe the ongoing support objective\]|\\\[Describe the ongoing support objective\\\]|\[List recurring services and service window\]|\\\[List recurring services and service window\\\]|\[List recurring outputs and reporting cadence\]|\\\[List recurring outputs and reporting cadence\\\]|\[Describe the audit objective and boundaries\]|\\\[Describe the audit objective and boundaries\\\]|\[List the systems and review activities\]|\\\[List the systems and review activities\\\]|\[List findings and review materials\]|\\\[List findings and review materials\\\]|\[List exclusions\]|\\\[List exclusions\\\]|\[List assumptions\]|\\\[List assumptions\\\]|\[Agree revision cap\]|\\\[Agree revision cap\\\]/});
 })();

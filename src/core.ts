@@ -90,6 +90,38 @@ export function sectionHeading(line: string) {
   return /^ {0,3}(#{1,2})(?:[ \t]+([\s\S]*))?$/.exec(line);
 }
 
+// Keep headings distinct by position so the offline picker can show repeated titles.
+export function draftSections(draft: string) {
+  const lines = draft.split(/\r\n?|\n/);
+  const sections: {title: string, line: number, text: string}[] = [];
+  const readFence = createFenceReader();
+  let openingLine = 0;
+  let current: {title: string, start: number} | undefined;
+  function finish(end: number) {
+    if (!current) return;
+    const {title, start} = current;
+    while (end > start + 1 && !lines[end - 1]!.trim()) end--;
+    sections.push({title, line: start + 1, text: lines.slice(start, end).join('\n')});
+    current = undefined;
+  }
+  for (const [i, line] of lines.entries()) {
+    const fence = readFence(line);
+    if (fence === 'open') openingLine = i + 1;
+    if (fence === 'close') openingLine = 0;
+    if (fence) continue;
+    const heading = sectionHeading(line);
+    if (!heading) continue;
+    finish(i);
+    const title = heading[2]?.trim();
+    if (heading[1] !== '##' || !title) continue;
+    if (sections.length === 100) throw new Error('Choose from a draft with up to 100 sections.');
+    current = {title, start: i};
+  }
+  if (openingLine) throw new Error(`Close the code block that starts on line ${openingLine} before selecting sections.`);
+  finish(lines.length);
+  return sections;
+}
+
 export function* emptyDraftSections(draft: string) {
   if (!draft.includes('##')) return;
   const readFence = createFenceReader();
