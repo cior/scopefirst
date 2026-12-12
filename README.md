@@ -66,6 +66,14 @@ The comparison matches exact lines, including spaces and blank lines. A rewritte
 
 Save your work before changing the client, studio or project name. Changing any of those names, replacing the project or reloading the page clears both drafts. **Clear previous scope** removes only the earlier draft.
 
+## Restore one change and keep the rest
+
+Suppose you want the earlier revision cap but want to keep your new delivery date. Use **Compare drafts** or **Compare with saved Markdown**. Find the revision cap and choose the button below that group, for example **Replace current line 12 with saved line 12**. Check the source and line numbers first. Adjacent changes form one group, so copy individual lines manually if you want only part of it.
+
+The button inserts missing lines, removes added lines or replaces the whole group in the current draft. The reference and intake answers stay unchanged. Restored text becomes part of your next project save and scope exports.
+
+Choose **Undo restore** below the draft before your next draft edit or regeneration. Only the latest restore can be undone. Run the comparison again to review the remaining differences.
+
 ## Catch work listed on both sides of the scope
 
 Enter `Home page` under **What’s included?** and `- home page` under **Not included**. The page flags the overlap as you type. **Select excluded line** opens **Add more detail** and highlights the line for review. Resolve it to see the next match. You can still create and export a draft with both entries.

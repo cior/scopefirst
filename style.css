@@ -34,4 +34,8 @@
 .changes button:hover strong{text-decoration:underline}
 .changes .removed{color:#753d26;background:#fff0e7}
 .changes .added{color:#244f37;background:#e0efdf}
+.changes .restore{border:1px solid #bacfbe;background:white;color:#244f37;font:600 12px/1.5 system-ui,sans-serif;margin-bottom:10px}
+.changes .restore:hover{background:#e0efdf}
+#restore-feedback{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;color:#345a40}
+#restore-status:not(:empty){margin:8px 0;flex:1 1 14em}
 #placeholder-review{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 12px;padding:10px 12px;border-radius:8px;background:#fff4df;color:#69431e;font-size:13px}

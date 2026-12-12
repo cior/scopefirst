@@ -230,7 +230,7 @@ for (const standalone of [false, true]) {
     assert.match(rows.firstChild.textContent, /Removed · saved line 2/);
     for (const [row, field, expected] of [
       [rows.firstChild, saved, '<em>One round</em>'],
-      [rows.lastChild, get('scope-output'), 'Two rounds'],
+      [rows.querySelector('.added'), get('scope-output'), 'Two rounds'],
     ]) {
       row.click();
       assert.equal(window.document.activeElement, field);
@@ -254,6 +254,93 @@ for (const standalone of [false, true]) {
     assert.ok(saved.hidden && !get('saved-scope').open);
     assert.equal(saved.value + status.textContent + get('saved-name').textContent, '');
     assert.equal(get('scope-output').value, current);
+  });
+
+  test(page + ' restores just one block of saved wording and undoes it without changing intake', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {save, open} = projectFiles(ui);
+    for (const [id, value] of Object.entries(sample)) fill(id, value);
+    get('form').requestSubmit();
+    fill('scope-output', 'Separate previous draft');
+    get('form').requestSubmit();
+    const current = '📦 May\n## Included work\n- Logo\n## Not included\n- Copy\n';
+    const old = '📦 April\n## Included work\n- Copy\n- <em>TBD</em>\n## Not included\n- Copy\n';
+    const replacement = '- Copy\n- <em>TBD</em>';
+    const expected = current.replace('- Logo', replacement);
+    fill('scope-output', current);
+    get('compare-scopes').click();
+    const project = await save();
+    await open(project.text);
+    assert.ok(!get('project-confirm').hidden);
+    get('saved-scope').open = true;
+    await chooseMarkdown(ui, old.replaceAll('\n', '\r\n'));
+    const actions = get('saved-lines').querySelectorAll('.restore');
+    assert.equal(actions.length, 2);
+    assert.equal(actions[1].textContent, 'Replace current line 3 with saved lines 3–4');
+    actions[1].click();
+    const draft = get('scope-output');
+    assert.equal(draft.value, expected);
+    assert.equal(window.document.activeElement, draft);
+    assert.equal(draft.value.slice(draft.selectionStart, draft.selectionEnd), replacement);
+    assert.ok(get('comparison').hidden && get('project-confirm').hidden);
+    assert.ok(!get('compare-saved').hidden && !get('undo-restore').hidden);
+    assert.ok(!get('draft-overlap').hidden && !get('placeholder-review').hidden);
+    assert.equal(get('saved-output').value, old);
+    assert.equal(get('previous-output').value, 'Separate previous draft');
+    assert.equal((await save('download')).text, expected);
+    assert.equal((await save('download-html')).text, renderHtml(expected));
+    assert.deepEqual(JSON.parse((await save()).text), {...JSON.parse(project.text), draft: expected});
+    get('compare-saved').click();
+    assert.equal(get('saved-lines').querySelectorAll('.restore').length, 1);
+    get('undo-restore').click();
+    assert.equal(draft.value, current);
+    assert.equal(draft.value.slice(draft.selectionStart, draft.selectionEnd), '- Logo');
+    assert.ok(get('draft-overlap').hidden && get('placeholder-review').hidden);
+    assert.ok(get('undo-restore').hidden && !get('compare-saved').hidden);
+    assert.equal((await save()).text, project.text);
+  });
+
+  test(page + ' handles inserted and removed lines at draft boundaries and expires stale restores', async t => {
+    const {get, fill} = await openUi(t, standalone);
+    for (const [id, value] of Object.entries(sample)) fill(id, value);
+    get('form').requestSubmit();
+    const previous = 'First\n\nSame\nMiddle\nSame\n';
+    fill('scope-output', previous);
+    get('form').requestSubmit();
+    const draft = get('scope-output');
+    const undo = get('undo-restore');
+    const compare = () => {
+      get('compare-scopes').click();
+      return get('changed-lines').querySelectorAll('.restore');
+    };
+    fill('scope-output', 'Same\nExtra\nMiddle\nSame');
+    const actions = compare();
+    assert.deepEqual([...actions].map(button => button.textContent), [
+      'Insert previous lines 1–2 at line 1', 'Remove current line 2', 'Insert previous line 6 at line 5',
+    ]);
+    actions[2].click();
+    assert.equal(draft.value, 'Same\nExtra\nMiddle\nSame\n');
+    compare()[1].click();
+    assert.equal(draft.value, 'Same\nMiddle\nSame\n');
+    compare()[0].click();
+    assert.equal(draft.value, previous);
+    undo.click();
+    assert.equal(draft.value, 'Same\nMiddle\nSame\n');
+    fill('scope-output', '');
+    compare()[0].click();
+    assert.equal(draft.value, previous);
+    fill('scope-output', previous + 'New ending');
+    assert.ok(undo.hidden);
+    undo.click();
+    assert.equal(draft.value, previous + 'New ending');
+    compare()[0].click();
+    assert.equal(draft.value, previous);
+    fill('client', 'Different client');
+    assert.ok(undo.hidden && get('results').hidden);
+    undo.click();
+    actions[0].click();
+    assert.equal(draft.value, '');
   });
 
   test(page + ' bounds Markdown comparisons and cancels pending reads when clearing or switching clients', async t => {
@@ -313,7 +400,7 @@ for (const standalone of [false, true]) {
     assert.equal(compare.getAttribute('aria-expanded'), 'true');
     assert.match(get('comparison-status').textContent, /1 removed · 3 added/);
     assert.equal(changes.querySelector('em'), null);
-    const rows = [...changes.children];
+    const rows = [...changes.querySelectorAll('.removed, .added')];
     assert.deepEqual(rows.map(row => row.querySelector('strong').textContent), [
       'Added · current line 2', 'Removed · previous line 3', 'Added · current line 4', 'Added · current line 7',
     ]);

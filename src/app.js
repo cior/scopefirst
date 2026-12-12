@@ -86,7 +86,26 @@
   });
   // A reopened draft may already contain manual edits.
   let generatedDraft = null;
+  let beforeRestore = null;
+  function clearRestore() {
+    beforeRestore = null;
+    get('undo-restore').hidden = true;
+    get('restore-status').textContent = '';
+  }
+  function editDraft(text, start, end) {
+    scopeOutput.value = text;
+    scopeOutput.dispatchEvent(new Event('input', {bubbles: true}));
+    scopeOutput.focus();
+    scopeOutput.setSelectionRange(start, end);
+  }
+  get('undo-restore').addEventListener('click', () => {
+    if (!beforeRestore) return;
+    const {text, start, end} = beforeRestore;
+    editDraft(text, start, end);
+    get('restore-status').textContent = 'Restore undone.';
+  });
   function showScope(draft, {reopened = false} = {}) {
+    clearRestore();
     generatedDraft = reopened ? null : draft;
     scopeOutput.value = draft ?? '';
     updateDraftOverlap();
@@ -149,23 +168,54 @@
       });
       rows.append(button);
     }
+    function range(start, end) {
+      return end === start + 1 ? 'line ' + end : `lines ${start + 1}–${end}`;
+    }
+    function showRestore(oldFrom, oldTo, newFrom, newTo, offset) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'restore';
+      const original = `${source} ${range(oldFrom, oldTo)}`;
+      const current = `current ${range(newFrom, newTo)}`;
+      if (oldFrom === oldTo) button.textContent = `Remove ${current}`;
+      else if (newFrom === newTo) button.textContent = `Insert ${original} at line ${newFrom + 1}`;
+      else button.textContent = `Replace ${current} with ${original}`;
+      button.addEventListener('click', () => {
+        if (!button.isConnected) return;
+        const restored = before.slice(oldFrom, oldTo);
+        const text = [...after.slice(0, newFrom), ...restored, ...after.slice(newTo)].join('\n');
+        const undo = {text: scopeOutput.value, start: offset, end: offset + after.slice(newFrom, newTo).join('\n').length};
+        editDraft(text, offset, offset + restored.join('\n').length);
+        beforeRestore = undo;
+        get('undo-restore').hidden = false;
+        get('restore-status').textContent = 'Draft updated. Undo is available until the next draft edit.';
+      });
+      rows.append(button);
+    }
     let i = 0, j = 0, oldStart = 0, newStart = 0;
     while (i < before.length || j < after.length) {
       if (before[i] === after[j]) {
         oldStart += before[i++].length + 1;
         newStart += after[j++].length + 1;
-      } else if (j === after.length || (i < before.length && common[i + 1][j] >= common[i][j + 1])) {
-        showLine(reference, before[i], i, oldStart);
-        oldStart += before[i++].length + 1;
-        removed++;
-      } else {
-        showLine(scopeOutput, after[j], j, newStart);
-        newStart += after[j++].length + 1;
-        added++;
+        continue;
       }
+      // One action per uninterrupted run of differences between matching lines.
+      const oldFrom = i, newFrom = j, offset = newStart;
+      while (before[i] !== after[j]) {
+        if (j === after.length || (i < before.length && common[i + 1][j] >= common[i][j + 1])) {
+          showLine(reference, before[i], i, oldStart);
+          oldStart += before[i++].length + 1;
+          removed++;
+        } else {
+          showLine(scopeOutput, after[j], j, newStart);
+          newStart += after[j++].length + 1;
+          added++;
+        }
+      }
+      showRestore(oldFrom, i, newFrom, j, offset);
     }
     return removed || added
-      ? `${removed} removed · ${added} added. Choose a line to select it in its draft.`
+      ? `${removed} removed · ${added} added. Choose a line to select it. The button below each group edits the current draft.`
       : 'The drafts are identical.';
   }
   compare.addEventListener('click', () => {
@@ -289,6 +339,7 @@
     }
   }
   scopeOutput.addEventListener('input', () => {
+    clearRestore();
     get('action-status').textContent = '';
     resetComparison();
     if (!savedOutput.hidden && compareSaved.hidden) {
