@@ -40,7 +40,13 @@ To give a collaborator the deliverables and timing, open **Share selected sectio
 
 The picker starts empty and uses the current edited draft. It lists up to 100 named `##` sections with line numbers so you can distinguish repeated headings. Each selection includes its heading and everything until the next `#` or `##` heading, including any subsections. The preview keeps the sections in draft order with one blank line between them. Editing, regenerating or replacing the draft clears the selection.
 
-Review the preview for private details even if you leave the budget and intake unchecked. The picker uses simple heading lines with up to three leading spaces. It can split on heading lines inside code blocks and miss other heading styles. It does no automatic redaction.
+Review the preview for private details even if you leave the budget and intake unchecked. The picker uses simple heading lines with up to three leading spaces. Other heading styles can be missed. The picker does no automatic redaction.
+
+### Include a Markdown example
+
+If your deliverable includes a sample outline, put it between lines of three backticks or tildes. The example stays with its section even if it contains `## Budget` or other headings. Printable HTML shows the contents as literal code. The timing and overlap checks skip the example. Placeholder and preset checks still cover the entire draft.
+
+Start the markers on their own lines with up to three leading spaces. You can add a language name after the opening marker. Close with the same character repeated at least as many times. If you forget to close the block, the picker points to the opening line and waits for a correction. You can still download the full draft. Nested fences in lists or block quotes are outside the supported format.
 
 ## Print or share a scope
 
@@ -127,7 +133,7 @@ node dist/cli.js review --project scopefirst-project.json --format json
 
 For example, if line 8 includes a logo and line 14 excludes the same item, the report says `Line 14 — Excluded item also included on line 8`. It lists each conflicting exclusion with its first matching inclusion, counts possible placeholders like `TBD` per line and flags lines with unchanged bracketed prompts from any `outline` preset.
 
-Use one UTF-8 file up to 2 MiB with a nonblank draft. Line numbers start at 1 in the draft. The default output is text. JSON returns a `findings` array with a `kind` and `line` per finding. A `timing` finding gives the Timing line in `line` and the target launch window line in `launchLine`. A `placeholder` adds `count`, an `overlap` adds `includedLine` and a `preset` marks an unchanged prompt.
+Use one UTF-8 file up to 2 MiB with a nonblank draft. Line numbers start at 1 in the draft. The default output is text. JSON returns a `findings` array with a `kind` and `line` per finding. A `timing` finding gives the Timing line in `line` and the target launch window line in `launchLine`. A `placeholder` adds `count`, an `overlap` adds `includedLine` and a `preset` marks an unchanged prompt. An `unclosed-fence` points to the opening line of an unfinished code block.
 
 The command exits with `0` for no matches, `1` for findings and `2` for an input or command error. Review the wording yourself even after a clean result. The same heading and bullet rules as the offline page apply, so paraphrases, renamed sections and partially rewritten prompts can slip through.
 

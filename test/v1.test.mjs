@@ -48,6 +48,18 @@ test('HTML keeps edited line breaks, unmatched bold markers and literal markup',
   assert.equal(dom.window.document.querySelector('img, a, script, [src], [href]'), null);
 });
 
+test('HTML preserves unmatched opening lines and generated answers that resemble fences', t => {
+  const draft = '~~~notes <example>\n\n## Work\n- **Example**';
+  const dom = new JSDOM(renderHtml(draft));
+  const generated = new JSDOM(renderHtml(scope({...sample, timing: '~~~May', price: 'Fixed'})));
+  t.after(() => { dom.window.close(); generated.window.close(); });
+  assert.equal(dom.window.document.querySelector('pre').textContent, draft);
+  const main = generated.window.document.querySelector('main');
+  assert.equal(main.querySelector('pre'), null);
+  assert.match(main.textContent, /~~~May/);
+  assert.match(main.textContent, /Fixed/);
+});
+
 test('each open topic produces exactly one question without repeating answers', async () => {
   const {intakeQuestions} = await import('../dist/core.js');
   const all = intakeQuestions({});
@@ -278,6 +290,45 @@ for (const standalone of [false, true]) {
     get('excerpt-md').click();
     get('excerpt-html').click();
     assert.equal(downloads.length, total);
+  });
+
+  test(page + ' keeps fenced examples intact without sharing adjacent sections', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {save} = projectFiles(ui);
+    const example = ['## Example', '- **Literal** <em>text</em>', '```', '~~~~', '```` extra', '# Still code'];
+    const section = ['## Deliverables', '- Guide', '  ````md', ...example, '   `````\t', '- Files'];
+    fill('scope-output', [...section, '## Budget', 'Private'].join('\n'));
+    const boxes = await showSections(get);
+    assert.deepEqual(boxes.map(box => box.labels[0].textContent), ['Deliverables · line 1', 'Budget · line 12']);
+    boxes[0].click();
+    assert.equal(get('excerpt-output').value, section.join('\n'));
+    assert.equal((await save('excerpt-md')).text, section.join('\n'));
+    const dom = new JSDOM((await save('excerpt-html')).text);
+    t.after(() => dom.window.close());
+    const main = dom.window.document.querySelector('main');
+    assert.equal(main.querySelector('pre code').textContent, example.join('\n'));
+    assert.equal(main.querySelectorAll('h1,h2').length, 1);
+    assert.equal(main.querySelector('em,strong'), null);
+    assert.doesNotMatch(main.textContent, /Private/);
+  });
+
+  test(page + ' asks for a missing fence before offering sections and recovers after editing', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {save, downloads} = projectFiles(ui);
+    const draft = '## Work\n~~~text\n## Sample\n- Example\n## Budget\nPrivate';
+    fill('scope-output', draft);
+    assert.equal((await showSections(get)).length, 0);
+    assert.match(get('excerpt-count').textContent, /code block.*line 2/);
+    get('excerpt-md').click();
+    assert.equal(downloads.length, 0);
+    assert.equal((await save('download')).text, draft);
+    fill('scope-output', draft.replace('## Budget', '~~~~\n## Budget'));
+    const boxes = await showSections(get);
+    assert.equal(boxes.length, 2);
+    boxes[0].click();
+    assert.equal(get('excerpt-output').value, '## Work\n~~~text\n## Sample\n- Example\n~~~~');
   });
 
   test(page + ' separates repeated headings, respects title boundaries and discards stale selections', async t => {
@@ -1361,6 +1412,32 @@ test('CLI review lists each conflicting exclusion and counts placeholders withou
   assert.match(report.stdout, /Line 14 .*preset prompt/);
   assert.doesNotMatch(report.stdout, /Private|Logo|Travel|Fee|exclusions/i);
   assert.equal(fs.readFileSync(file, 'utf8'), draft);
+});
+
+test('CLI review ignores example sections, keeps real line numbers and reports unclosed fences', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-example-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const file = path.join(temp, 'scope.md');
+  const lines = ['## Intake brief', '- Target launch window: May', '## Timing', 'June',
+    '~~~md', '## Timing', 'July', '## Included work', '- Example', '~~~',
+    '## Deliverables', '- Guide', '```', '## Not included', '- Guide', '```',
+    '- Files', '## Not included', '- Files', '- Example'];
+  const check = extra => {
+    fs.writeFileSync(file, [...lines, ...extra].join('\r\n'));
+    const result = run('review', '--markdown', file, '--format', 'json');
+    assert.equal(result.status, 1, result.stderr);
+    return JSON.parse(result.stdout).findings;
+  };
+  const expected = [
+    {kind: 'timing', line: 4, launchLine: 2},
+    {kind: 'overlap', line: 19, includedLine: 17},
+  ];
+  assert.deepEqual(check([]), expected);
+  assert.deepEqual(check(['```md', 'Private TBD']), [...expected,
+    {kind: 'unclosed-fence', line: 21}, {kind: 'placeholder', line: 22, count: 1}]);
+  const report = run('review', '--markdown', file);
+  assert.match(report.stdout, /Line 21 .*code block/i);
+  assert.doesNotMatch(report.stdout, /Private/);
 });
 
 test('CLI review reports both timing lines in order without quoting either value', t => {

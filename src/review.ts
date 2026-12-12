@@ -1,4 +1,4 @@
-import {draftOverlaps, draftPlaceholders, draftTimingMismatch, inline} from './core.js';
+import {createFenceReader, draftOverlaps, draftPlaceholders, draftTimingMismatch, inline} from './core.js';
 
 const presets = {
   website: {
@@ -40,6 +40,7 @@ const prompts = [...Object.values(presets), common]
 export const presetPattern = new RegExp(prompts.map(text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'));
 
 type Finding =
+  | {kind: 'unclosed-fence', line: number}
   | {kind: 'placeholder', line: number, count: number}
   | {kind: 'preset', line: number}
   | {kind: 'timing', line: number, launchLine: number}
@@ -51,10 +52,15 @@ export function reviewDraft(draft: string): Finding[] {
   const mismatch = draftTimingMismatch(draft);
   const overlaps = draftOverlaps(draft);
   let next = overlaps.next().value;
+  const readFence = createFenceReader();
+  let opening: {line: number, index: number} | undefined;
   let line = 0;
   for (const text of draft.split(/\r\n?|\n/)) {
     line++;
     if (!text) continue;
+    const fence = readFence(text);
+    if (fence === 'open') opening = {line, index: findings.length};
+    if (fence === 'close') opening = undefined;
     let count = 0;
     for (const match of draftPlaceholders(text)) count++;
     if (count) findings.push({kind: 'placeholder', line, count});
@@ -69,14 +75,16 @@ export function reviewDraft(draft: string): Finding[] {
       next = overlaps.next().value;
     }
   }
+  if (opening) findings.splice(opening.index, 0, {kind: 'unclosed-fence', line: opening.line});
   return findings;
 }
 
 export function reviewText(findings: Finding[]): string {
-  if (!findings.length) return 'No matching placeholders, preset prompts, timing differences or overlapping items found.\n';
+  if (!findings.length) return 'No matching placeholders, preset prompts, timing differences, overlapping items or unclosed code blocks found.\n';
   return findings.map(finding => {
     const prefix = 'Line ' + finding.line + ' — ';
     switch (finding.kind) {
+      case 'unclosed-fence': return prefix + 'Close the code block that starts here';
       case 'placeholder': return prefix + (finding.count === 1 ? '1 possible placeholder' : finding.count + ' possible placeholders');
       case 'preset': return prefix + 'Unedited preset prompt';
       case 'timing': return prefix + 'Timing differs from the target launch window on line ' + finding.launchLine;

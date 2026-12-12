@@ -74,12 +74,36 @@ function draftPlaceholders(draft) {
 function firstDraftOverlap(draft) {
     return draftOverlaps(draft).next().value ?? null;
 }
+// Each pass over a draft tracks its own top-level Markdown code fences.
+function createFenceReader() {
+    let marker = '';
+    return (line) => {
+        const run = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+        if (!run)
+            return marker ? 'code' : null;
+        const delimiter = run[1];
+        const rest = line.slice(run[0].length);
+        if (marker) {
+            if (!delimiter.startsWith(marker) || /[^ \t]/.test(rest))
+                return 'code';
+            marker = '';
+            return 'close';
+        }
+        if (delimiter[0] === '`' && rest.includes('`'))
+            return null;
+        marker = delimiter;
+        return 'open';
+    };
+}
 function* draftLines(draft) {
+    const readFence = createFenceReader();
     let section = '';
     let number = 0;
     for (const match of draft.matchAll(/([^\r\n]*)(?:\r\n?|\n|$)/g)) {
         number++;
         const line = match[1];
+        if (readFence(line))
+            continue;
         const heading = /^(#{1,6})(?:[ \t]+(.*))?$/.exec(line);
         if (heading) {
             section = heading[1] === '##' ? (heading[2] ?? '').trim().toLowerCase() : '';
@@ -191,7 +215,7 @@ function clean(value, field, required = false) {
         throw new Error(`${field} is required`);
     return text;
 }
-function inline(value) { return value.replace(/\s+/g, ' ').replace(/([\\`*_{}\[\]<>#!|])/g, '\\$1'); }
+function inline(value) { return value.replace(/\s+/g, ' ').replace(/([\\`*_{}\[\]<>#!|]|^~(?=~~))/g, '\\$1'); }
 function bullets(value) { return value.split('\n').map(x => x.trim()).filter(Boolean).map(x => `- ${inline(x.replace(/^[-*]\s+/, ''))}`); }
 function normalize(input) {
     if (!input || typeof input !== 'object' || Array.isArray(input))
@@ -228,13 +252,13 @@ function changeMessage(input) {
     return out.join('\n');
 }
 function renderHtml(text) {
-    // Interpret only the formatting emitted by scope(). All draft text stays literal HTML text.
+    // Escape draft text before adding markup for supported Markdown formatting.
     const escape = (value) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     function formatLine(line) {
         const parts = [];
         let opening = -1;
         let start = 0;
-        for (const match of line.matchAll(/\\([\\`*_{}\[\]<>#!|])|\*\*/g)) {
+        for (const match of line.matchAll(/\\([\\`*_{}\[\]<>#!|]|~(?=~~))|\*\*/g)) {
             parts.push(escape(line.slice(start, match.index)));
             start = match.index + match[0].length;
             if (match[1]) {
@@ -254,15 +278,32 @@ function renderHtml(text) {
         return parts.join('');
     }
     const blocks = [];
+    const readFence = createFenceReader();
+    let codeStart = '';
     let group = null;
     let lines = [];
     function flush() {
-        if (group)
+        if (group === 'code')
+            blocks.push(`<pre><code>${lines.join('\n')}</code></pre>`);
+        else if (group)
             blocks.push(`<${group}>${lines.join('\n')}</${group}>`);
         group = null;
         lines = [];
     }
     for (const line of text.split(/\r\n?|\n/)) {
+        const fence = readFence(line);
+        if (fence) {
+            if (fence === 'code')
+                lines.push(escape(line));
+            else {
+                flush();
+                if (fence === 'open') {
+                    group = 'code';
+                    codeStart = line;
+                }
+            }
+            continue;
+        }
         const heading = /^(#{1,2}) (.+)$/.exec(line);
         if (!line.trim() || heading) {
             flush();
@@ -279,6 +320,9 @@ function renderHtml(text) {
         group = next;
         lines.push(list ? `<li>${formatLine(line.slice(2))}</li>` : formatLine(line));
     }
+    // An unmatched opener may be ordinary draft text. Keep it in full exports.
+    if (group === 'code')
+        lines.unshift(escape(codeStart));
     flush();
     return `<!doctype html>
 <html lang="en"><head>
@@ -294,7 +338,7 @@ h2{margin:1.5em 0 .5em;border-bottom:1px solid #cedbd0;padding-bottom:.25em;font
 p,ul{margin:.5em 0 1em}
 ul{padding-left:1.4em}
 li+li{margin-top:.25em}
-p,li,h1,h2{white-space:pre-wrap}
+p,li,h1,h2,pre{white-space:pre-wrap}
 @page{margin:18mm}
 @media print{body{padding:0;max-width:none;font-size:11pt}h1{font-size:21pt}h2{font-size:15pt;margin-top:1em}li{break-inside:avoid}}
 </style>
@@ -304,5 +348,5 @@ ${blocks.join('\n')}
 }
 const checklist = ['Confirm the project goal and intended audience.', 'List deliverables and explicit exclusions.', 'Identify stakeholders and existing assets.', 'Agree a launch window and any revision cap.', 'Record assumptions, pricing, and how change requests are handled.', 'Review the editable outline together before work begins.'];
 
-globalThis.Scopebox = Object.freeze({scope, changeMessage, renderHtml, intakeQuestions, firstScopeOverlap, firstDraftOverlap, draftTimingMismatch, draftPlaceholders, projectSpec, parseProject, presetPattern: /\[Describe the website audience and purpose\]|\\\[Describe the website audience and purpose\\\]|\[List pages and included design work\]|\\\[List pages and included design work\\\]|\[List pages and handoff materials\]|\\\[List pages and handoff materials\\\]|\[Describe the users and problem\]|\\\[Describe the users and problem\\\]|\[List agreed workflows and integrations\]|\\\[List agreed workflows and integrations\\\]|\[List features and handoff materials\]|\\\[List features and handoff materials\\\]|\[Describe the ongoing support objective\]|\\\[Describe the ongoing support objective\\\]|\[List recurring services and service window\]|\\\[List recurring services and service window\\\]|\[List recurring outputs and reporting cadence\]|\\\[List recurring outputs and reporting cadence\\\]|\[Describe the audit objective and boundaries\]|\\\[Describe the audit objective and boundaries\\\]|\[List the systems and review activities\]|\\\[List the systems and review activities\\\]|\[List findings and review materials\]|\\\[List findings and review materials\\\]|\[List exclusions\]|\\\[List exclusions\\\]|\[List assumptions\]|\\\[List assumptions\\\]|\[Agree revision cap\]|\\\[Agree revision cap\\\]/});
+globalThis.Scopebox = Object.freeze({createFenceReader, scope, changeMessage, renderHtml, intakeQuestions, firstScopeOverlap, firstDraftOverlap, draftTimingMismatch, draftPlaceholders, projectSpec, parseProject, presetPattern: /\[Describe the website audience and purpose\]|\\\[Describe the website audience and purpose\\\]|\[List pages and included design work\]|\\\[List pages and included design work\\\]|\[List pages and handoff materials\]|\\\[List pages and handoff materials\\\]|\[Describe the users and problem\]|\\\[Describe the users and problem\\\]|\[List agreed workflows and integrations\]|\\\[List agreed workflows and integrations\\\]|\[List features and handoff materials\]|\\\[List features and handoff materials\\\]|\[Describe the ongoing support objective\]|\\\[Describe the ongoing support objective\\\]|\[List recurring services and service window\]|\\\[List recurring services and service window\\\]|\[List recurring outputs and reporting cadence\]|\\\[List recurring outputs and reporting cadence\\\]|\[Describe the audit objective and boundaries\]|\\\[Describe the audit objective and boundaries\\\]|\[List the systems and review activities\]|\\\[List the systems and review activities\\\]|\[List findings and review materials\]|\\\[List findings and review materials\\\]|\[List exclusions\]|\\\[List exclusions\\\]|\[List assumptions\]|\\\[List assumptions\\\]|\[Agree revision cap\]|\\\[Agree revision cap\\\]/});
 })();

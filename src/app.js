@@ -418,8 +418,14 @@
     const count = get('excerpt-count');
     const lines = scopeOutput.value.split('\n');
     const sections = [];
+    const readFence = Scopebox.createFenceReader();
+    let openingLine = 0;
     // Identify repeated headings by position. A new document title ends the last section.
     for (let i = 0; i < lines.length; i++) {
+      const fence = readFence(lines[i]);
+      if (fence === 'open') openingLine = i + 1;
+      if (fence === 'close') openingLine = 0;
+      if (fence) continue;
       const heading = /^ {0,3}(#{1,2})(?:[ \t]+([\s\S]*))?$/.exec(lines[i]);
       if (!heading) continue;
       const last = sections.at(-1);
@@ -431,6 +437,10 @@
         return;
       }
       sections.push({title, start: i, end: lines.length});
+    }
+    if (openingLine) {
+      count.textContent = 'Close the code block that starts on line ' + openingLine + ' before selecting sections.';
+      return;
     }
     if (!sections.length) {
       count.textContent = 'Add a heading such as “## Deliverables” on its own line to select a section.';

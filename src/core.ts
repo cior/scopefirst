@@ -66,12 +66,33 @@ export function firstDraftOverlap(draft: string) {
   return draftOverlaps(draft).next().value ?? null;
 }
 
+// Each pass over a draft tracks its own top-level Markdown code fences.
+export function createFenceReader() {
+  let marker = '';
+  return (line: string) => {
+    const run = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (!run) return marker ? 'code' : null;
+    const delimiter = run[1]!;
+    const rest = line.slice(run[0].length);
+    if (marker) {
+      if (!delimiter.startsWith(marker) || /[^ \t]/.test(rest)) return 'code';
+      marker = '';
+      return 'close';
+    }
+    if (delimiter[0] === '`' && rest.includes('`')) return null;
+    marker = delimiter;
+    return 'open';
+  };
+}
+
 export function* draftLines(draft: string) {
+  const readFence = createFenceReader();
   let section = '';
   let number = 0;
   for (const match of draft.matchAll(/([^\r\n]*)(?:\r\n?|\n|$)/g)) {
     number++;
     const line = match[1]!;
+    if (readFence(line)) continue;
     const heading = /^(#{1,6})(?:[ \t]+(.*))?$/.exec(line);
     if (heading) {
       section = heading[1] === '##' ? (heading[2] ?? '').trim().toLowerCase() : '';
@@ -161,7 +182,7 @@ export function clean(value: unknown, field: string, required = false): string {
   if (typeof value !== 'string') { if (value == null && !required) return ''; throw new Error(`${field} must be text`); }
   const text=value.replace(/\r\n?/g,'\n').trim();if(text.length>8000)throw new Error(`${field} is too long`);if(required&&!text)throw new Error(`${field} is required`);return text;
 }
-export function inline(value: string): string {return value.replace(/\s+/g,' ').replace(/([\\`*_{}\[\]<>#!|])/g,'\\$1');}
+export function inline(value: string): string {return value.replace(/\s+/g,' ').replace(/([\\`*_{}\[\]<>#!|]|^~(?=~~))/g,'\\$1');}
 export function bullets(value: string): string[] {return value.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>`- ${inline(x.replace(/^[-*]\s+/,''))}`);}
 export function normalize(input: Input): Record<string,string> {
   if(!input||typeof input!=='object'||Array.isArray(input))throw new Error('Input must be an object');
@@ -181,13 +202,13 @@ export function changeMessage(input: Input): string {
  const out=['Subject: Proposed project change','',`Hi ${inline(client)},`,'','Thanks for the request. I understand the proposed change is:','',inline(change),''];if(impact)out.push('Potential impact to discuss:','',inline(impact),'');if(fee)out.push('Proposed fee to discuss:','',inline(fee),'');out.push('Let’s confirm the scope and any effect on timing or price before starting the additional work.','', 'Thanks,',inline(provider),'');return out.join('\n');
 }
 export function renderHtml(text: string): string {
-  // Interpret only the formatting emitted by scope(). All draft text stays literal HTML text.
+  // Escape draft text before adding markup for supported Markdown formatting.
   const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   function formatLine(line: string): string {
     const parts: string[] = [];
     let opening = -1;
     let start = 0;
-    for (const match of line.matchAll(/\\([\\`*_{}\[\]<>#!|])|\*\*/g)) {
+    for (const match of line.matchAll(/\\([\\`*_{}\[\]<>#!|]|~(?=~~))|\*\*/g)) {
       parts.push(escape(line.slice(start, match.index)));
       start = match.index + match[0].length;
       if (match[1]) {
@@ -206,14 +227,29 @@ export function renderHtml(text: string): string {
   }
 
   const blocks: string[] = [];
-  let group: 'ul' | 'p' | null = null;
+  const readFence = createFenceReader();
+  let codeStart = '';
+  let group: 'ul' | 'p' | 'code' | null = null;
   let lines: string[] = [];
   function flush() {
-    if (group) blocks.push(`<${group}>${lines.join('\n')}</${group}>`);
+    if (group === 'code') blocks.push(`<pre><code>${lines.join('\n')}</code></pre>`);
+    else if (group) blocks.push(`<${group}>${lines.join('\n')}</${group}>`);
     group = null;
     lines = [];
   }
   for (const line of text.split(/\r\n?|\n/)) {
+    const fence = readFence(line);
+    if (fence) {
+      if (fence === 'code') lines.push(escape(line));
+      else {
+        flush();
+        if (fence === 'open') {
+          group = 'code';
+          codeStart = line;
+        }
+      }
+      continue;
+    }
     const heading = /^(#{1,2}) (.+)$/.exec(line);
     if (!line.trim() || heading) {
       flush();
@@ -229,6 +265,8 @@ export function renderHtml(text: string): string {
     group = next;
     lines.push(list ? `<li>${formatLine(line.slice(2))}</li>` : formatLine(line));
   }
+  // An unmatched opener may be ordinary draft text. Keep it in full exports.
+  if (group === 'code') lines.unshift(escape(codeStart));
   flush();
 
   return `<!doctype html>
@@ -245,7 +283,7 @@ h2{margin:1.5em 0 .5em;border-bottom:1px solid #cedbd0;padding-bottom:.25em;font
 p,ul{margin:.5em 0 1em}
 ul{padding-left:1.4em}
 li+li{margin-top:.25em}
-p,li,h1,h2{white-space:pre-wrap}
+p,li,h1,h2,pre{white-space:pre-wrap}
 @page{margin:18mm}
 @media print{body{padding:0;max-width:none;font-size:11pt}h1{font-size:21pt}h2{font-size:15pt;margin-top:1em}li{break-inside:avoid}}
 </style>
