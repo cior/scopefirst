@@ -16,7 +16,7 @@ Open `scopefirst-ui.html` in a browser. It is a self-contained offline document.
 
 ## Edit a Markdown scope without retyping the intake
 
-Open **Save or open a project**, choose **Open project…** and select a UTF-8 `.md` file up to 2 MiB. Check the preview, then choose **Replace current work**. This clears both drafts, intake answers and change notes. **Cancel** keeps your work. To compare an earlier file while keeping the current project, use **Compare with a saved scope** instead.
+Open **Save or open a project**, choose **Open project…** and select a UTF-8 `.md` file up to 2 MiB. Check the preview, then choose **Replace current work**. This clears both drafts, intake answers and change notes. **Cancel** keeps your work. To compare an earlier file while keeping the current project, use **Compare with intake or a saved scope** instead.
 
 Edit the text under **Project scope**. If you started with a CLI outline, choose **Select next preset prompt** to jump to each unchanged prompt, such as `[Agree revision cap]`. The count updates as you edit. The check recognizes the original wording with or without Markdown escapes and can miss partially edited prompts.
 
@@ -80,19 +80,27 @@ Choose **Create scope** again after filling blanks. As with a manual intake edit
 
 To start fresh instead, save any work you want to keep and choose **Replace current work**. This loads only the template answers and clears both drafts and all other fields, including change notes. The fill option is available only for files containing reusable answers with no draft or other data.
 
+## Check edits against the intake
+
+Suppose the intake says two revision rounds and the draft now says three. Expand **Compare with intake or a saved scope** and choose **Compare with intake**. Under **Edited · Revision cap**, select the intake section to check the wording. Use the replacement button to bring back just that section. **Undo restore** reverses the change until your next draft edit.
+
+The reference shows what **Create scope** would produce from the current intake. It can include budget and contact details. It excludes change notes. Comparing keeps your edits and **Previous scope** intact. Switching between the intake and a file replaces the reference.
+
+The button also works after reopening a project with enough intake answers to generate an outline. For a Markdown file or an incomplete intake, use a saved scope as the reference.
+
 ## Compare a draft with a saved scope
 
-To check what changed since you sent an outline, create or reopen a scope, expand **Compare with a saved scope** below the draft and choose the earlier Markdown export (`.md`) or saved Scopefirst project (`.json`). For example, if the revision cap went from one round to two, select the removed line to see the old wording or the added line to edit the new cap. The file opens read-only and leaves **Previous scope** intact.
+To check what changed since you sent an outline, create or reopen a scope, expand **Compare with intake or a saved scope** below the draft and choose the earlier Markdown export (`.md`) or saved Scopefirst project (`.json`). For example, if the revision cap went from one round to two, select the removed line to see the old wording or the added line to edit the new cap. The file opens read-only and leaves **Previous scope** intact.
 
 If you saved a project before revising the schedule, you can restore its **Timing** section without reopening the project. The comparison uses only the saved draft. It leaves your current intake and change notes alone. Review the draft itself for private details before restoring any text.
 
 Choose a UTF-8 file up to 2 MiB. Templates and projects without a draft cannot be compared. Markdown files can use Windows or Unix line endings. Scopefirst cannot verify which client the file belongs to.
 
-After editing the current draft, choose **Compare again**. **Clear saved comparison** removes the reference from the page. Changing intake answers, regenerating the scope, opening another project or reloading the page also clears it. Project saves and scope exports exclude the reference and comparison.
+After editing the current draft, choose **Compare again**. **Clear comparison** removes the reference from the page. Changing intake answers, regenerating the scope, opening another project or reloading the page also clears it. Project saves and scope exports exclude the reference and comparison.
 
 ### Find changes when sections move
 
-Suppose you moved **Deliverables** to the top, edited **Timing** and deleted **Revision cap**. In **Compare with a saved scope** or **Compare drafts**, the section summary shows **Edited · Timing** and **Removed · Revision cap**. The move alone leaves **Deliverables** out of the list. Choose a line number to select the whole section in that draft.
+Suppose you moved **Deliverables** to the top, edited **Timing** and deleted **Revision cap**. The section summary shows **Edited · Timing** and **Removed · Revision cap**. The move alone leaves **Deliverables** out of the list. Choose a line number to select the whole section in that draft.
 
 The summary matches named `##` headings regardless of order, case or surrounding spaces. It compares the full text including the heading, ignoring blank lines at the end. A renamed section appears as removed and added. For repeated titles, review each occurrence by line number. Text outside named sections appears only in the line comparison.
 
@@ -102,11 +110,11 @@ The summary uses the [section picker’s boundaries](#share-selected-sections) a
 
 Suppose you moved **Timing** above **Deliverables** and now want the earlier schedule back. Under **Edited · Timing**, select each version to check the wording, then choose **Replace current section**. The earlier heading and everything under it, including subsections and fenced examples, replace the current section in place. **Timing** stays above **Deliverables**. Blank lines between sections stay as they are in the current draft.
 
-This works for saved scopes and the previous draft, even beyond 500 lines. The button appears only for an edited heading that occurs once in each draft. Use **Undo restore** before your next draft edit to reverse the replacement.
+This works for the intake, saved scopes and the previous draft, even beyond 500 lines. The button appears only for an edited heading that occurs once in each draft. Use **Undo restore** before your next draft edit to reverse the replacement.
 
 ### Bring back a deleted section
 
-If you deleted **Revision cap** while reorganizing a scope, find **Removed · Revision cap** in the section summary. Select the earlier section to check its wording. Expand **Restore saved section** or **Restore previous section**, choose where it belongs, then choose **Insert section**.
+If you deleted **Revision cap** while reorganizing a scope, find **Removed · Revision cap** in the section summary. Select the earlier section to check its wording. Expand **Restore intake section**, **Restore saved section** or **Restore previous section**, choose where it belongs, then choose **Insert section**.
 
 You can append the section to the draft or insert it before any named `##` heading. Line numbers distinguish headings with the same title. The editor selects the inserted text for review. **Undo restore** removes it and any added spacing until your next edit.
 
@@ -126,7 +134,7 @@ Save your work before changing the client, studio or project name. Changing any 
 
 ## Restore one change and keep the rest
 
-Suppose you want the earlier revision cap but want to keep your new delivery date. Use **Compare drafts** or **Compare with a saved scope**. Find the revision cap and choose the button below that group, for example **Replace current line 12 with saved line 12**. Check the source and line numbers first. Adjacent changes form one group, so copy individual lines manually if you want only part of it.
+Suppose you want the earlier revision cap but want to keep your new delivery date. Compare your draft with the intake, a saved scope or the previous draft. Find the revision cap and choose the button below that group, for example **Replace current line 12 with saved line 12**. Check the source and line numbers first. Adjacent changes form one group, so copy individual lines manually if you want only part of it.
 
 The button inserts missing lines, removes added lines or replaces the whole group in the current draft. The reference and intake answers stay unchanged. Restored text becomes part of your next project save and scope exports.
 

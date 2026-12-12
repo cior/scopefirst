@@ -115,6 +115,16 @@
   }
   // A reopened draft may already contain manual edits.
   let generatedDraft = null;
+  let intakeDraft = null;
+  function outlineFromIntake() {
+    const answers = Object.fromEntries(fields.filter(id => form.contains(get(id))).map(id => [id, get(id).value]));
+    try {
+      return Scopebox.scope(answers);
+    } catch {
+      // Markdown and partial projects can have a draft without a usable intake.
+      return null;
+    }
+  }
   let beforeRestore = null;
   function clearRestore() {
     beforeRestore = null;
@@ -143,6 +153,8 @@
   function showScope(draft, {reopened = false} = {}) {
     clearRestore();
     generatedDraft = reopened ? null : draft;
+    intakeDraft = reopened && draft !== null ? outlineFromIntake() : generatedDraft;
+    get('compare-intake').hidden = intakeDraft === null;
     scopeOutput.value = draft ?? '';
     updateDraftReview();
     const draftOnly = draft !== null && !fields.some(id => form.contains(get(id)) && get(id).value);
@@ -174,7 +186,7 @@
     compare.textContent = 'Compare drafts';
   }
   function compareSections(reference, source) {
-    const panel = get(source + '-sections');
+    const panel = get(reference === previousOutput ? 'previous-sections' : 'saved-sections');
     panel.replaceChildren();
     const groups = new Map();
     let destinations;
@@ -405,9 +417,11 @@
   const savedLines = get('saved-lines');
   const compareSaved = get('compare-saved');
   let savedReader = null;
+  let referenceSource = 'saved';
   function clearSaved() {
     savedReader?.abort();
     savedReader = null;
+    referenceSource = 'saved';
     savedFile.value = '';
     get('saved-name').textContent = '';
     savedOutput.value = '';
@@ -419,16 +433,30 @@
     savedStatus.textContent = '';
   }
   function reviewSaved() {
-    savedStatus.textContent = compareDrafts(savedOutput, 'saved', savedLines);
+    savedStatus.textContent = compareDrafts(savedOutput, referenceSource, savedLines);
     compareSaved.hidden = true;
   }
+  function showReference(source, name, draft) {
+    referenceSource = source;
+    get('saved-name').textContent = name;
+    savedOutput.value = draft;
+    savedOutput.hidden = false;
+    get('clear-saved').hidden = false;
+    reviewSaved();
+  }
+  get('compare-intake').addEventListener('click', () => {
+    if (intakeDraft === null) return;
+    clearSaved();
+    showReference('intake', 'Outline from current intake', intakeDraft);
+  });
   compareSaved.addEventListener('click', () => {
     reviewSaved();
     savedOutput.focus();
   });
   get('clear-saved').addEventListener('click', () => {
+    const trigger = referenceSource === 'intake' ? 'compare-intake' : 'choose-saved';
     clearSaved();
-    get('choose-saved').focus();
+    get(trigger).focus();
   });
   get('choose-saved').addEventListener('click', () => savedFile.click());
   savedFile.addEventListener('change', () => {
@@ -456,10 +484,7 @@
       if (!draft?.trim() || draft.includes('\0')) {
         return failed('Choose a project with a nonempty text draft. Templates have no draft to compare.');
       }
-      get('saved-name').textContent = file.name;
-      savedOutput.value = draft;
-      savedOutput.hidden = false;
-      reviewSaved();
+      showReference('saved', file.name, draft);
     };
     reader.readAsArrayBuffer(file);
   });

@@ -550,6 +550,92 @@ for (const standalone of [false, true]) {
     assert.ok(get('preset-review').hidden);
   });
 
+  test(page + ' restores one intake section without regenerating the edited or previous draft', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {save} = projectFiles(ui);
+    const answers = {...sample, price: 'Internal estimate', fee: 'Private change fee'};
+    for (const [id, value] of Object.entries(answers)) fill(id, value);
+    get('form').requestSubmit();
+    fill('scope-output', 'Earlier manual draft');
+    get('form').requestSubmit();
+    const current = '## Revision cap\nThree rounds\n\n## Timing\nFriday';
+    fill('scope-output', current);
+    const project = await save();
+    get('compare-scopes').click();
+    const intake = get('compare-intake');
+    assert.ok(!intake.hidden);
+    intake.click();
+    const reference = get('saved-output');
+    assert.ok(reference.readOnly && !reference.hidden);
+    assert.equal(reference.value, scope(answers));
+    assert.doesNotMatch(reference.value, /Private change fee|Add ordering|Discuss timing/);
+    assert.match(get('saved-lines').textContent, /Removed · intake line/);
+    assert.match(get('changed-lines').textContent, /Earlier manual draft/);
+    assert.equal((await save()).text, project.text);
+    assert.equal((await save('download')).text, current);
+    const panel = get('saved-sections');
+    const restore = panel.querySelector('.restore');
+    assert.match(restore.textContent, /with intake section/);
+    restore.click();
+    const restored = '## Revision cap\n\nTwo rounds\n\n## Timing\nFriday';
+    assert.equal((await save('download')).text, restored);
+    assert.equal((await save('download-html')).text, renderHtml(restored));
+    assert.equal(get('previous-output').value, 'Earlier manual draft');
+    assert.ok(!get('compare-saved').hidden);
+    get('compare-saved').click();
+    assert.doesNotMatch(panel.textContent, /Revision cap/);
+    assert.match(panel.textContent, /Restore intake section/);
+    get('undo-restore').click();
+    assert.equal(get('scope-output').value, current);
+    get('clear-saved').click();
+    assert.equal(window.document.activeElement, intake);
+    assert.equal(reference.value, '');
+  });
+
+  test(page + ' rebuilds the intake reference on reopen and clears it when switching sources or projects', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {save, open} = projectFiles(ui);
+    for (const [id, value] of Object.entries(sample)) fill(id, value);
+    get('form').requestSubmit();
+    const project = JSON.parse((await save()).text);
+    project.fields.revisions = 'Four rounds';
+    project.draft = '## Revision cap\nOne round';
+    await open(JSON.stringify(project));
+    get('replace-project').click();
+    const intake = get('compare-intake');
+    const reference = get('saved-output');
+    assert.ok(!intake.hidden);
+    const reading = chooseSaved(ui, 'Pending comparison');
+    intake.click();
+    assert.equal(await reading, 'abort');
+    assert.equal(reference.value, scope(project.fields));
+    assert.equal(get('scope-output').value, project.draft);
+    const stale = get('saved-sections').querySelector('.restore');
+    await chooseSaved(ui, '## Revision cap\nThree rounds');
+    assert.match(get('saved-sections').textContent, /with saved section/);
+    stale.click();
+    assert.equal(get('scope-output').value, project.draft);
+    intake.click();
+    fill('revisions', 'Five rounds');
+    assert.equal(reference.value, '');
+    assert.equal(get('previous-output').value, project.draft);
+    get('form').requestSubmit();
+    intake.click();
+    assert.match(reference.value, /Five rounds/);
+    assert.match(get('saved-status').textContent, /identical/);
+    project.fields.goal = '';
+    for (const [text, name] of [[JSON.stringify(project), 'partial.json'], ['Plain draft', 'scope.md']]) {
+      await open(text, name);
+      get('replace-project').click();
+      assert.ok(intake.hidden);
+      intake.click();
+      assert.equal(reference.value + get('saved-name').textContent, '');
+      assert.ok(reference.hidden);
+    }
+  });
+
   test(page + ' compares saved Markdown without replacing either draft or exporting the file', async t => {
     const ui = await openUi(t, standalone);
     const {get, fill, window} = ui;
