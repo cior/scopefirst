@@ -3,10 +3,10 @@
   const get = id => document.getElementById(id);
   const fields = ['client','provider','project','goal','included','deliverables','excluded','timing','price','assumptions','stakeholders','assets','revisions','change','impact','fee'];
   const values = () => Object.fromEntries(fields.map(id => [id, get(id).value]));
-  function updateQuestions() {
+  function updateQuestions(force = false) {
     const questions = Scopebox.intakeQuestions(values());
     const text = questions.map((q, i) => `${i + 1}. ${q}`).join('\n');
-    if (get('question-count').textContent && get('question-output').value === text) return;
+    if (!force && get('question-count').textContent && get('question-output').value === text) return;
     const empty = questions.length === 0;
     get('question-count').textContent = `${questions.length} open`;
     get('question-hint').hidden = empty;
@@ -16,13 +16,24 @@
     get('question-status').textContent = empty ? 'All ten topics have entries. Review the details together.' : '';
   }
   updateQuestions();
-  form.addEventListener('input', updateQuestions);
+  form.addEventListener('input', () => updateQuestions());
   get('copy-questions').addEventListener('click', () => copy(get('question-output'), get('question-status')));
-  let output = '';
-  form.addEventListener('input', () => { output = ''; get('results').hidden = true; get('empty').hidden = false; get('form-status').textContent = ''; });
+  function showScope(draft) {
+    get('scope-output').value = draft ?? '';
+    get('results').hidden = draft === null;
+    get('empty').hidden = draft !== null;
+    get('change-result').hidden = true;
+    get('change-output').value = '';
+    get('form-status').textContent = '';
+    get('action-status').textContent = '';
+  }
+  form.addEventListener('input', () => showScope(null));
   form.addEventListener('submit', event => {
     event.preventDefault();
-    try { output = Scopebox.scope(values()); get('scope-output').value = output; get('results').hidden = false; get('empty').hidden = true; get('change-result').hidden = true; get('form-status').textContent = ''; get('action-status').textContent = 'Your draft is ready to review.'; }
+    try {
+      showScope(Scopebox.scope(values()));
+      get('action-status').textContent = 'Your draft is ready to review.';
+    }
     catch (error) { get('form-status').textContent = error.message; }
   });
   for (const field of ['change','impact','fee']) get(field).addEventListener('input', () => { get('change-result').hidden = true; get('action-status').textContent = ''; });
@@ -40,10 +51,91 @@
       status.textContent = 'Select the text and copy it with your keyboard.';
     }
   }
-  get('scope-output').addEventListener('input', () => { output = get('scope-output').value; get('action-status').textContent = ''; });
+  get('scope-output').addEventListener('input', () => { get('action-status').textContent = ''; });
   get('copy-scope').addEventListener('click', () => copy(get('scope-output')));
   get('copy-change').addEventListener('click', () => copy(get('change-output')));
-  function download(content, type, name) { const url = URL.createObjectURL(new Blob([content], {type})); const a = document.createElement('a'); a.href=url; a.download=name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); get('action-status').textContent = `Downloaded ${name}.`; }
-  get('download').addEventListener('click', () => download(output, 'text/markdown;charset=utf-8', 'project-scope.md'));
-  get('download-html').addEventListener('click', () => download(Scopebox.renderHtml(output), 'text/html;charset=utf-8', 'project-scope.html'));
+  function download(blob, name, status = get('action-status')) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    status.textContent = `Download requested for ${name}.`;
+  }
+  get('download').addEventListener('click', () => {
+    download(new Blob([get('scope-output').value], {type: 'text/markdown;charset=utf-8'}), 'project-scope.md');
+  });
+  get('download-html').addEventListener('click', () => {
+    const html = Scopebox.renderHtml(get('scope-output').value);
+    download(new Blob([html], {type: 'text/html;charset=utf-8'}), 'project-scope.html');
+  });
+
+  const maxBytes = 2 * 1024 * 1024;
+  const sizeError = 'Project files must be 2 MiB or smaller.';
+  const status = get('project-status');
+  const picker = get('project-file');
+  let pending = null;
+  function resetProjectPrompt(message) {
+    pending = null;
+    get('project-confirm').hidden = true;
+    status.textContent = message;
+  }
+  get('save-project').addEventListener('click', () => {
+    resetProjectPrompt('');
+    const draft = get('results').hidden ? null : get('scope-output').value;
+    const project = {format: 'scopefirst', version: 1, fields: values(), draft};
+    const blob = new Blob([JSON.stringify(project, null, 2)], {type: 'application/json;charset=utf-8'});
+    if (blob.size > maxBytes) return resetProjectPrompt(sizeError);
+    download(blob, 'scopefirst-project.json', status);
+  });
+
+  function validProject(data) {
+    if (data?.format !== 'scopefirst' || data.version !== 1 || Object.keys(data).length !== 4) return false;
+    const inputs = data.fields;
+    if (!inputs || typeof inputs !== 'object' || Array.isArray(inputs) || Object.keys(inputs).length !== fields.length) return false;
+    for (const id of fields) {
+      const field = get(id);
+      const value = inputs[id];
+      if (typeof value !== 'string' || value.includes('\r')) return false;
+      if (field.maxLength >= 0 && value.length > field.maxLength) return false;
+      if (field.tagName === 'INPUT' && value.includes('\n')) return false;
+    }
+    return data.draft === null || (typeof data.draft === 'string' && !data.draft.includes('\r'));
+  }
+  get('open-project').addEventListener('click', () => {
+    resetProjectPrompt('');
+    picker.click();
+  });
+  picker.addEventListener('change', () => {
+    const file = picker.files[0];
+    picker.value = '';
+    if (!file) return;
+    if (file.size > maxBytes) return resetProjectPrompt(sizeError);
+    resetProjectPrompt('Reading project…');
+    get('open-project').disabled = true;
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      get('open-project').disabled = false;
+      if (reader.error) return resetProjectPrompt('Could not read this file. Try opening it again.');
+      let data;
+      try { data = JSON.parse(reader.result); } catch { /* Report invalid files below. */ }
+      if (!validProject(data)) return resetProjectPrompt('Choose a valid Scopefirst v1 project file. Your work is unchanged.');
+      pending = data;
+      const title = data.fields.project.trim() || 'Untitled project';
+      status.textContent = `Opening “${title}” will replace all current answers, edits and change notes. Save your work first if you need it.`;
+      get('project-confirm').hidden = false;
+    };
+    reader.readAsText(file);
+  });
+  get('cancel-project').addEventListener('click', () => resetProjectPrompt('Your work is unchanged.'));
+  get('replace-project').addEventListener('click', () => {
+    if (!pending) return;
+    for (const id of fields) get(id).value = pending.fields[id];
+    showScope(pending.draft);
+    updateQuestions(true);
+    resetProjectPrompt('Project opened. Review all details before sharing.');
+  });
 })();

@@ -14,6 +14,14 @@ node dist/cli.js ui --out scopefirst-ui.html
 
 Open `scopefirst-ui.html` in a browser. It is a self-contained offline document. Enter intake and scope details, edit the resulting outline, copy or download it as Markdown or HTML, and draft a change message. No inputs are sent to a server or saved automatically; a browser may retain form or download history according to its settings. Exports can contain whatever you enter—review before sharing. Clipboard access varies by browser; when unavailable, the text is selected for manual copying.
 
+## Resume a project offline
+
+Open **Save or open a project** and choose **Save project** to download `scopefirst-project.json`. You can save an incomplete intake. If a scope is visible, the file includes your edits to it. Save before changing intake answers or creating a new scope, since either action clears or replaces the current draft.
+
+To resume, choose **Open project…**, select the JSON file, then choose **Replace current work** or **Cancel**. Scopefirst checks the file format and the 2 MiB limit before offering to replace anything. It refreshes the client questions from your answers. Use **Draft change message** to regenerate a message from your restored notes.
+
+Keep the project file private. It contains all answers and change notes in plain text, including notes hidden while the scope is being revised. To share only the outline, review it and use **Download Markdown** or **Download HTML**.
+
 ## Follow up on missing details
 
 Open **Client questions** before creating a scope. The list updates as you type, even with no names or project title. Enter a budget and the budget question disappears. Leave the revision cap blank and the list asks how many rounds to include. **Copy questions** copies just the numbered questions. Your answers, names and change notes stay out of the list and the questions stay out of scope exports.

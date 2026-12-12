@@ -34,21 +34,72 @@ test('each open topic produces exactly one question without repeating answers', 
   assert.deepEqual(intakeQuestions({...intake, price: 'Fixed fee, travel TBD', revisions: '0', assets: 'N/A'}), []);
 });
 
+async function openUi(t, standalone) {
+  const {buildUi} = await import('../dist/ui.js');
+  const page = standalone ? buildUi() : fs.readFileSync('index.html', 'utf8');
+  const dom = new JSDOM(page, {runScripts: 'dangerously'});
+  t.after(() => dom.window.close());
+  const {window} = dom;
+  if (!standalone) {
+    for (const file of ['src/core.js', 'src/app.js']) window.eval(fs.readFileSync(file, 'utf8'));
+  }
+  const get = id => window.document.getElementById(id);
+  const fill = (id, value) => {
+    get(id).value = value;
+    get(id).dispatchEvent(new window.Event('input', {bubbles: true}));
+  };
+  return {window, get, fill};
+}
+
+function projectFiles({window, get}) {
+  const downloads = [];
+  window.URL.createObjectURL = blob => {
+    downloads.push({blob});
+    return 'blob:test';
+  };
+  window.URL.revokeObjectURL = () => {};
+  window.HTMLAnchorElement.prototype.click = function() { downloads.at(-1).name = this.download; };
+  async function save(id = 'save-project') {
+    const index = downloads.length;
+    get(id).click();
+    const {blob, name} = downloads[index];
+    const text = await new Promise((resolve, reject) => {
+      const reader = new window.FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsText(blob);
+    });
+    return {text, name, type: blob.type};
+  }
+  async function open(text) {
+    get('open-project').click();
+    const picker = get('project-file');
+    const file = new window.File([text], 'project.json', {type: 'application/json'});
+    Object.defineProperty(picker, 'files', {value: [file], configurable: true});
+    const button = get('open-project');
+    const ready = new Promise(resolve => {
+      const observer = new window.MutationObserver(() => {
+        if (!button.disabled) {
+          observer.disconnect();
+          resolve();
+        }
+      });
+      observer.observe(button, {attributes: true, attributeFilter: ['disabled']});
+      picker.dispatchEvent(new window.Event('change'));
+      if (!button.disabled) {
+        observer.disconnect();
+        resolve();
+      }
+    });
+    await ready;
+  }
+  return {save, open, downloads};
+}
+
 for (const standalone of [false, true]) {
-  test(`client questions in the ${standalone ? 'offline bundle' : 'source page'} work before scope creation`, async t => {
-    const {buildUi} = await import('../dist/ui.js');
-    const page = standalone ? buildUi() : fs.readFileSync('index.html', 'utf8');
-    const dom = new JSDOM(page, {runScripts: 'dangerously'});
-    t.after(() => dom.window.close());
-    const {window} = dom;
-    if (!standalone) {
-      for (const file of ['src/core.js', 'src/app.js']) window.eval(fs.readFileSync(file, 'utf8'));
-    }
-    const get = id => window.document.getElementById(id);
-    const fill = (id, value) => {
-      get(id).value = value;
-      get(id).dispatchEvent(new window.Event('input', {bubbles: true}));
-    };
+  const page = standalone ? 'offline bundle' : 'source page';
+  test(`client questions in the ${page} work before scope creation`, async t => {
+    const {window, get, fill} = await openUi(t, standalone);
     const output = get('question-output');
     const copy = get('copy-questions');
     copy.closest('details').open = true;
@@ -89,5 +140,98 @@ for (const standalone of [false, true]) {
     fill('timing', 'May');
     await new Promise(resolve => setImmediate(resolve));
     assert.match(get('question-status').textContent, /All ten/);
+  });
+
+  test(`${page} resumes an incomplete intake only after confirmation`, async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {save, open} = projectFiles(ui);
+    fill('goal', '  Show hours\nAnd directions  ');
+    const file = await save();
+    assert.equal(file.name, 'scopefirst-project.json');
+    assert.match(file.type, /^application\/json/);
+    assert.equal(JSON.parse(file.text).draft, null);
+    for (const [key, value] of Object.entries(sample)) fill(key, value);
+    get('form').requestSubmit();
+    get('make-change').click();
+    const original = get('scope-output').value;
+    await open(file.text);
+    assert.equal(get('project-confirm').hidden, false);
+    assert.equal(get('client').value, sample.client);
+    get('cancel-project').click();
+    get('replace-project').click();
+    assert.equal(get('scope-output').value, original);
+    assert.equal(get('change-result').hidden, false);
+    await open(file.text);
+    get('replace-project').click();
+    assert.equal(get('client').value, '');
+    assert.equal(get('goal').value, '  Show hours\nAnd directions  ');
+    assert.equal(get('question-count').textContent, '9 open');
+    assert.equal(get('results').hidden, true);
+    assert.equal(get('scope-output').value, '');
+    assert.equal(get('change').value, '');
+    assert.equal(get('change-output').value, '');
+    assert.equal((await save()).text, file.text);
+  });
+
+  test(`${page} restores manual scope edits and keeps change notes out of scope exports`, async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {save, open} = projectFiles(ui);
+    const inputs = {...sample, ...intake, fee: 'Discuss separately'};
+    for (const [key, value] of Object.entries(inputs)) fill(key, value);
+    get('form').requestSubmit();
+    get('make-change').click();
+    const edit = 'Final outline — café\n<em>Two pages</em>';
+    fill('scope-output', edit);
+    const file = await save();
+    assert.deepEqual(JSON.parse(file.text).fields, inputs);
+    assert.doesNotMatch(file.text, /Subject: Proposed project change/);
+    fill('price', 'TBD');
+    const partial = await save();
+    assert.equal(JSON.parse(partial.text).draft, null);
+    fill('fee', 'Other fee');
+    await open(file.text);
+    assert.ok(get('project-status').textContent.includes(inputs.project));
+    get('replace-project').click();
+    assert.equal(get('results').hidden, false);
+    assert.equal(get('change-result').hidden, true);
+    assert.equal(get('question-count').textContent, '0 open');
+    assert.equal(get('scope-output').value, edit);
+    assert.equal(window.document.querySelector('#results em'), null);
+    assert.equal((await save('download')).text, edit);
+    const html = (await save('download-html')).text;
+    assert.match(html, /&lt;em&gt;Two pages&lt;\/em&gt;/);
+    assert.doesNotMatch(html, /Discuss separately|Add ordering/);
+    get('make-change').click();
+    assert.match(get('change-output').value, /Discuss separately/);
+    assert.equal((await save()).text, file.text);
+  });
+
+  test(`${page} rejects invalid files without partially applying them`, async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {save, open, downloads} = projectFiles(ui);
+    const project = JSON.parse((await save()).text);
+    fill('client', 'Keep this');
+    for (const invalid of [
+      '{', 'null', '[]', JSON.stringify({...project, version: 2}),
+      JSON.stringify({...project, format: 'other'}), JSON.stringify({...project, draft: 7}),
+      ...[{}, {...project.fields, fee: null}, {...project.fields, extra: ''},
+        {...project.fields, project: 'x'.repeat(121)}, {...project.fields, timing: 'a\nb'}
+      ].map(fields => JSON.stringify({...project, fields})),
+    ]) {
+      await open(invalid);
+      assert.match(get('project-status').textContent, /valid Scopefirst/);
+      assert.equal(get('project-confirm').hidden, true);
+      assert.equal(get('client').value, 'Keep this');
+    }
+    const large = 'é'.repeat(1024 * 1024 + 1);
+    await open(large);
+    assert.match(get('project-status').textContent, /2 MiB/);
+    fill('included', large);
+    get('save-project').click();
+    assert.equal(downloads.length, 1);
+    assert.match(get('project-status').textContent, /2 MiB/);
   });
 }
