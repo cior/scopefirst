@@ -17,6 +17,37 @@ const intake = {
   timing: 'April', price: 'Fixed fee', revisions: 'Two rounds', assumptions: 'Copy supplied',
 };
 
+test('HTML formats generated scopes and restores literal punctuation in answers', t => {
+  const client = 'A & B **design** <studio>';
+  const project = 'Plan #1 [draft] | file_name!';
+  const item = 'Guide \\ **sample** {v1} <em>notes</em> &amp;';
+  const html = renderHtml(scope({...sample, client, project, included: item + '\nContact page'}));
+  const dom = new JSDOM(html);
+  t.after(() => dom.window.close());
+  const doc = dom.window.document;
+  assert.equal(doc.querySelector('h1').textContent, 'Project scope: ' + project);
+  assert.deepEqual([...doc.querySelectorAll('strong')].map(el => el.textContent), [client, sample.provider]);
+  const heading = [...doc.querySelectorAll('h2')].find(el => el.textContent === 'Included work');
+  assert.deepEqual([...heading.nextElementSibling.querySelectorAll('li')].map(el => el.textContent),
+    [item, 'Contact page']);
+  assert.equal(doc.querySelector('em, studio, script, pre'), null);
+  assert.match(doc.querySelector('style').textContent, /@media print/);
+  assert.match(doc.querySelector('style').textContent, /overflow-wrap:anywhere/);
+});
+
+test('HTML keeps edited line breaks, unmatched bold markers and literal markup', t => {
+  const literal = '<img src="example.png"> [Notes](notes.html) </main><script>text</script>';
+  const text = '# Title\r\nFirst line\rSecond **unfinished\n- **One**\n- Two\n## Notes\n' + literal;
+  const dom = new JSDOM(renderHtml(text));
+  t.after(() => dom.window.close());
+  const main = dom.window.document.querySelector('main');
+  assert.deepEqual([...main.children].map(el => el.tagName), ['H1', 'P', 'UL', 'H2', 'P']);
+  assert.equal(main.querySelector('p').textContent, 'First line\nSecond **unfinished');
+  assert.equal(main.querySelector('li strong').textContent, 'One');
+  assert.equal(main.lastElementChild.textContent, literal);
+  assert.equal(dom.window.document.querySelector('img, a, script, [src], [href]'), null);
+});
+
 test('each open topic produces exactly one question without repeating answers', async () => {
   const {intakeQuestions} = await import('../dist/core.js');
   const all = intakeQuestions({});
@@ -115,6 +146,26 @@ function projectFiles({window, get}) {
 
 for (const standalone of [false, true]) {
   const page = standalone ? 'offline bundle' : 'source page';
+  test(`${page} prints only the current edited scope and leaves Markdown unchanged`, async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {save} = projectFiles(ui);
+    for (const [key, value] of Object.entries(sample)) fill(key, value);
+    get('form').requestSubmit();
+    fill('scope-output', 'Earlier draft');
+    get('form').requestSubmit();
+    get('make-change').click();
+    const edit = '# Revised scope\n\n## Delivery\n- **Final** artwork\n- Café sign';
+    fill('scope-output', edit);
+    assert.equal(get('previous-output').value, 'Earlier draft');
+    const file = await save('download-html');
+    assert.equal(file.name, 'project-scope.html');
+    assert.equal(file.text, renderHtml(edit));
+    assert.match(file.text, /<li><strong>Final<\/strong> artwork<\/li>/);
+    assert.doesNotMatch(file.text, /Earlier draft|Add ordering|Acme Bakery/);
+    assert.equal((await save('download')).text, edit);
+  });
+
   test(`${page} exports only the previewed template answers and reopens them as a fresh intake`, async t => {
     const ui = await openUi(t, standalone);
     const {get, fill} = ui;

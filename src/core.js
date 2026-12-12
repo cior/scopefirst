@@ -93,7 +93,81 @@ function changeMessage(input) {
     out.push('Let’s confirm the scope and any effect on timing or price before starting the additional work.', '', 'Thanks,', inline(provider), '');
     return out.join('\n');
 }
-function renderHtml(text) { const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Project draft</title></head><body><pre>${escaped}</pre></body></html>\n`; }
+function renderHtml(text) {
+    // Interpret only the formatting emitted by scope(). All draft text stays literal HTML text.
+    const escape = (value) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    function formatLine(line) {
+        const parts = [];
+        let opening = -1;
+        let start = 0;
+        for (const match of line.matchAll(/\\([\\`*_{}\[\]<>#!|])|\*\*/g)) {
+            parts.push(escape(line.slice(start, match.index)));
+            start = match.index + match[0].length;
+            if (match[1]) {
+                parts.push(escape(match[1]));
+            }
+            else if (opening === -1) {
+                opening = parts.length;
+                parts.push('**');
+            }
+            else {
+                parts[opening] = '<strong>';
+                parts.push('</strong>');
+                opening = -1;
+            }
+        }
+        parts.push(escape(line.slice(start)));
+        return parts.join('');
+    }
+    const blocks = [];
+    let group = null;
+    let lines = [];
+    function flush() {
+        if (group)
+            blocks.push(`<${group}>${lines.join('\n')}</${group}>`);
+        group = null;
+        lines = [];
+    }
+    for (const line of text.split(/\r\n?|\n/)) {
+        const heading = /^(#{1,2}) (.+)$/.exec(line);
+        if (!line.trim() || heading) {
+            flush();
+            if (heading) {
+                const tag = heading[1] === '#' ? 'h1' : 'h2';
+                blocks.push(`<${tag}>${formatLine(heading[2])}</${tag}>`);
+            }
+            continue;
+        }
+        const list = line.startsWith('- ');
+        const next = list ? 'ul' : 'p';
+        if (group !== next)
+            flush();
+        group = next;
+        lines.push(list ? `<li>${formatLine(line.slice(2))}</li>` : formatLine(line));
+    }
+    flush();
+    return `<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Project draft</title>
+<style>
+body{margin:0 auto;padding:clamp(1rem,5vw,4rem);max-width:70ch;color:#26372f;font:1rem/1.6 system-ui,sans-serif;overflow-wrap:anywhere}
+h1,h2{color:#294c3d;font:normal 2.25rem/1.2 Georgia,serif;break-after:avoid}
+h1{margin:0 0 1rem}
+h2{margin:1.5em 0 .5em;border-bottom:1px solid #cedbd0;padding-bottom:.25em;font-size:1.5rem}
+p,ul{margin:.5em 0 1em}
+ul{padding-left:1.4em}
+li+li{margin-top:.25em}
+p,li,h1,h2{white-space:pre-wrap}
+@page{margin:18mm}
+@media print{body{padding:0;max-width:none;font-size:11pt}h1{font-size:21pt}h2{font-size:15pt;margin-top:1em}li{break-inside:avoid}}
+</style>
+</head><body><main>
+${blocks.join('\n')}
+</main></body></html>\n`;
+}
 const checklist = ['Confirm the project goal and intended audience.', 'List deliverables and explicit exclusions.', 'Identify stakeholders and existing assets.', 'Agree a launch window and any revision cap.', 'Record assumptions, pricing, and how change requests are handled.', 'Review the editable outline together before work begins.'];
 
 globalThis.Scopebox = Object.freeze({scope, changeMessage, renderHtml, intakeQuestions, firstScopeOverlap});

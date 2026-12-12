@@ -14,6 +14,12 @@ node dist/cli.js ui --out scopefirst-ui.html
 
 Open `scopefirst-ui.html` in a browser. It is a self-contained offline document. Enter intake and scope details, edit the resulting outline, copy or download it as Markdown or HTML, and draft a change message. No inputs are sent to a server or saved automatically; a browser may retain form or download history according to its settings. Exports can contain whatever you enter—review before sharing. Clipboard access varies by browser; when unavailable, the text is selected for manual copying.
 
+## Print or share a scope
+
+Choose **Download HTML** after reviewing the edited draft. Open the downloaded file offline and use your browser’s **Print** command for paper or **Save as PDF** where available. The document wraps long lines and keeps section headings with the text that follows where space allows.
+
+The export formats `#` and `##` headings, `- ` list items and pairs of `**` on the same line for bold text. It displays typed HTML and Markdown links as text. Only the current draft goes into the document, including anything you paste into it. Use **Download Markdown** to keep the exact source text.
+
 ## Resume a project offline
 
 Open **Save or open a project** and choose **Save project** to download `scopefirst-project.json`. You can save an incomplete intake. If you have a current scope, the file includes your edits to it.
