@@ -30,6 +30,12 @@ The page keeps one previous draft when you revise intake answers or regenerate a
 
 Save your work before changing the client, studio or project name. Changing any of those names, replacing the project or reloading the page clears both drafts. **Clear previous scope** removes only the earlier draft.
 
+## Catch work listed on both sides of the scope
+
+Enter `Home page` under **What’s included?** and `- home page` under **Not included**. The page flags the overlap as you type. **Select excluded line** opens **Add more detail** and highlights the line for review. Resolve it to see the next match. You can still create and export a draft with both entries.
+
+The check compares each **Not included** line with **What’s included?** and **Deliverables**. It ignores case, extra spaces, leading list markers (`-`, `*`, `•` followed by whitespace), blank lines, `None`, `N/A` and the placeholders below. It checks only intake answers. It misses paraphrases and changes made directly in the draft. The warning stays out of project files and scope exports.
+
 ## Follow up on missing details
 
 Open **Client questions** before creating a scope. The list updates as you type, even with no names or project title. Enter a budget and the budget question disappears. Leave the revision cap blank and the list asks how many rounds to include. **Copy questions** copies just the numbered questions. Your answers, names and change notes stay out of the list and the questions stay out of scope exports.

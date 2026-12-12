@@ -3,6 +3,27 @@
   const get = id => document.getElementById(id);
   const fields = ['client','provider','project','goal','included','deliverables','excluded','timing','price','assumptions','stakeholders','assets','revisions','change','impact','fee'];
   const values = () => Object.fromEntries(fields.map(id => [id, get(id).value]));
+  function updateOverlap() {
+    const match = Scopebox.firstScopeOverlap(values());
+    get('overlap').hidden = !match;
+    const message = get('overlap-message');
+    message.textContent = '';
+    if (!match) return;
+    const label = match.label.length > 120 ? match.label.slice(0, 120) + '…' : match.label;
+    message.textContent = `“${label}” appears under “Not included” and “${match.sources.join('” and “')}”.`;
+  }
+  get('review-exclusion').addEventListener('click', () => {
+    const match = Scopebox.firstScopeOverlap(values());
+    if (!match) return;
+    const field = get('excluded');
+    field.closest('details').open = true;
+    field.focus();
+    field.setSelectionRange(match.start, match.end);
+  });
+  updateOverlap();
+  for (const id of ['included', 'deliverables', 'excluded']) {
+    get(id).addEventListener('input', updateOverlap);
+  }
   function updateQuestions(force = false) {
     const questions = Scopebox.intakeQuestions(values());
     const text = questions.map((q, i) => `${i + 1}. ${q}`).join('\n');
@@ -167,6 +188,7 @@
     clearPrevious();
     for (const id of fields) get(id).value = pending.fields[id];
     showScope(pending.draft, {reopened: true});
+    updateOverlap();
     updateQuestions(true);
     resetProjectPrompt('Project opened. Review all details before sharing.');
   });

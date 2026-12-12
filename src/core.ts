@@ -1,4 +1,28 @@
 export type Input = Record<string, string | undefined>;
+export function isPlaceholder(answer: string): boolean {
+  return /^(?:tbd|tbc|to agree|to be (?:agreed|confirmed|decided|determined))\.?$/i.test(answer);
+}
+
+export function firstScopeOverlap(input: Input) {
+  const item = (line: string) => line.trim().replace(/^[-*•]\s+/, '').replace(/\s+/g, ' ');
+  const keys = (text = '') => new Set(text.split(/[\r\n]/).map(line => item(line).toLowerCase()));
+  if (!input.excluded?.trim()) return null;
+  const included = keys(input.included);
+  const deliverables = keys(input.deliverables);
+  for (const match of input.excluded.matchAll(/[^\r\n]+/g)) {
+    const label = item(match[0]);
+    const key = label.toLowerCase();
+    if (!key || key === 'n/a' || key === 'none' || isPlaceholder(key)) continue;
+    const sources = [];
+    if (included.has(key)) sources.push('What’s included?');
+    if (deliverables.has(key)) sources.push('Deliverables');
+    if (sources.length) {
+      return {label, sources, start: match.index, end: match.index + match[0].length};
+    }
+  }
+  return null;
+}
+
 export function intakeQuestions(input: Input): string[] {
   const prompts = [
     ['goal', 'Who is this project for, and what should it help them do?'],
@@ -12,10 +36,9 @@ export function intakeQuestions(input: Input): string[] {
     ['revisions', 'How many rounds of revisions should we include?'],
     ['assumptions', 'What dependencies or constraints could affect the work?'],
   ] as const;
-  const placeholder = /^(?:tbd|tbc|to agree|to be (?:agreed|confirmed|decided|determined))\.?$/i;
   return prompts.filter(([field]) => {
     const answer = input[field]?.trim();
-    return !answer || placeholder.test(answer);
+    return !answer || isPlaceholder(answer);
   }).map(([, question]) => question);
 }
 

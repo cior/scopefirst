@@ -34,6 +34,23 @@ test('each open topic produces exactly one question without repeating answers', 
   assert.deepEqual(intakeQuestions({...intake, price: 'Fixed fee, travel TBD', revisions: '0', assets: 'N/A'}), []);
 });
 
+test('overlap uses whole list items and returns the original exclusion range', async () => {
+  const {firstScopeOverlap} = await import('../dist/core.js');
+  const included = '- Logo design\n* Home page';
+  const deliverables = 'Logo  design\nStyle guide';
+  assert.equal(firstScopeOverlap({included, deliverables}), null);
+  assert.equal(firstScopeOverlap({included, deliverables, excluded: 'Logo\nHome page copy\nStyle guides'}), null);
+  const blanks = '\n   \nN/A\nNone\nTBC.\nTBD\nTo be agreed';
+  assert.equal(firstScopeOverlap({included: blanks, deliverables: blanks, excluded: blanks}), null);
+  const prefix = '📦 Packaging\r\n\r\n';
+  const line = '  • LOGO\tdesign  ';
+  const excluded = prefix + line + '\r\nStyle guide';
+  assert.deepEqual(firstScopeOverlap({included, deliverables, excluded}), {
+    label: 'LOGO design', sources: ['What’s included?', 'Deliverables'],
+    start: prefix.length, end: prefix.length + line.length,
+  });
+});
+
 async function openUi(t, standalone) {
   const {buildUi} = await import('../dist/ui.js');
   const page = standalone ? buildUi() : fs.readFileSync('index.html', 'utf8');
@@ -98,6 +115,47 @@ function projectFiles({window, get}) {
 
 for (const standalone of [false, true]) {
   const page = standalone ? 'offline bundle' : 'source page';
+  test(`${page} selects overlapping exclusions one at a time and keeps warnings local`, async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {save, open} = projectFiles(ui);
+    const warning = get('overlap');
+    const message = get('overlap-message');
+    const excluded = get('excluded');
+    const details = excluded.closest('details');
+    const inputs = {...sample, deliverables: '<em>Logo</em>', excluded: 'Print\n - HOME page \n<em>Logo</em>'};
+    for (const [key, value] of Object.entries(inputs)) fill(key, value);
+    assert.ok(!warning.hidden && !details.open);
+    assert.match(message.textContent, /HOME page.*What’s included/);
+    assert.doesNotMatch(message.textContent, /Logo/);
+    get('review-exclusion').click();
+    assert.ok(details.open);
+    assert.equal(window.document.activeElement, excluded);
+    assert.equal(excluded.value.slice(excluded.selectionStart, excluded.selectionEnd), ' - HOME page ');
+    assert.equal(excluded.value, inputs.excluded);
+    fill('included', 'Contact page');
+    assert.match(message.textContent, /<em>Logo<\/em>.*Deliverables/);
+    assert.equal(message.querySelector('em'), null);
+    get('form').requestSubmit();
+    assert.equal(get('scope-output').value, scope({...inputs, included: 'Contact page'}));
+    const file = await save();
+    for (const output of [file, await save('download'), await save('download-html')]) {
+      assert.doesNotMatch(output.text, /appears under/);
+    }
+    fill('deliverables', 'Brand guide');
+    assert.ok(warning.hidden);
+    const clean = await save();
+    await open(file.text);
+    assert.ok(warning.hidden);
+    get('replace-project').click();
+    assert.ok(!warning.hidden);
+    assert.match(message.textContent, /Logo/);
+    await open(clean.text);
+    get('replace-project').click();
+    assert.ok(warning.hidden);
+    assert.equal(message.textContent, '');
+  });
+
   test(`${page} keeps edited wording available through repeated intake changes without exporting it`, async t => {
     const ui = await openUi(t, standalone);
     const {get, fill, window} = ui;
