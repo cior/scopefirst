@@ -127,6 +127,13 @@
     scopeOutput.focus();
     scopeOutput.setSelectionRange(start, end);
   }
+  function restoreDraft(text, start, originalLength, restoredLength) {
+    const undo = {text: scopeOutput.value, start, end: start + originalLength};
+    editDraft(text, start, start + restoredLength);
+    beforeRestore = undo;
+    get('undo-restore').hidden = false;
+    get('restore-status').textContent = 'Draft updated. Undo is available until the next draft edit.';
+  }
   get('undo-restore').addEventListener('click', () => {
     if (!beforeRestore) return;
     const {text, start, end} = beforeRestore;
@@ -187,17 +194,35 @@
     }
     if (!groups.size) return;
 
+    function sectionStart(text, section) {
+      let start = 0;
+      for (let i = 1; i < section.line; i++) start = text.indexOf('\n', start) + 1;
+      return start;
+    }
     function selectButton(field, side, section) {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'link';
       button.textContent = `Select ${side} section · line ${section.line}`;
       button.addEventListener('click', () => {
-        const text = field.value;
-        let start = 0;
-        for (let i = 1; i < section.line; i++) start = text.indexOf('\n', start) + 1;
+        const start = sectionStart(field.value, section);
         field.focus();
         field.setSelectionRange(start, start + section.text.length);
+      });
+      return button;
+    }
+    function restoreButton(earlier, current) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'secondary restore';
+      button.textContent = `Replace current section at line ${current.line} with ${source} section at line ${earlier.line}`;
+      button.addEventListener('click', () => {
+        if (!button.isConnected) return;
+        const text = scopeOutput.value;
+        const start = sectionStart(text, current);
+        const end = start + current.text.length;
+        restoreDraft(text.slice(0, start) + earlier.text + text.slice(end),
+          start, current.text.length, earlier.text.length);
       });
       return button;
     }
@@ -215,6 +240,7 @@
       item.append(title, document.createElement('br'));
       for (const section of before) item.append(selectButton(reference, source, section));
       for (const section of after) item.append(selectButton(scopeOutput, 'current', section));
+      if (before.length === 1 && after.length === 1) item.append(restoreButton(before[0], after[0]));
       list.append(item);
     }
     const hint = document.createElement('p');
@@ -231,7 +257,7 @@
     const before = lines(reference);
     const after = lines(scopeOutput);
     if (before.length > maxLines || after.length > maxLines) {
-      return `Line comparison and restore support up to ${maxLines} lines per draft.`;
+      return `You can compare and restore individual lines in drafts of up to ${maxLines} lines each.`;
     }
 
     // Longest common subsequence keeps insertions from shifting every later match.
@@ -274,11 +300,7 @@
         if (!button.isConnected) return;
         const restored = before.slice(oldFrom, oldTo);
         const text = [...after.slice(0, newFrom), ...restored, ...after.slice(newTo)].join('\n');
-        const undo = {text: scopeOutput.value, start: offset, end: offset + after.slice(newFrom, newTo).join('\n').length};
-        editDraft(text, offset, offset + restored.join('\n').length);
-        beforeRestore = undo;
-        get('undo-restore').hidden = false;
-        get('restore-status').textContent = 'Draft updated. Undo is available until the next draft edit.';
+        restoreDraft(text, offset, after.slice(newFrom, newTo).join('\n').length, restored.join('\n').length);
       });
       rows.append(button);
     }

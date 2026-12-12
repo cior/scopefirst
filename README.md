@@ -96,6 +96,12 @@ The summary matches named `##` headings regardless of order, case or surrounding
 
 The summary uses the [section picker’s boundaries](#share-selected-sections) and supports up to 100 named sections per draft, even beyond the 500-line limit for comparing and restoring individual lines. An unclosed code block prevents the section summary. You can still compare lines within the line limit.
 
+### Restore a section after moving it
+
+Suppose you moved **Timing** above **Deliverables** and now want the earlier schedule back. Under **Edited · Timing**, select each version to check the wording, then choose **Replace current section**. The earlier heading and everything under it, including subsections and fenced examples, replace the current section in place. **Timing** stays above **Deliverables**. Blank lines between sections stay as they are in the current draft.
+
+This works for saved Markdown and the previous draft, even beyond 500 lines. The button appears only for an edited heading that occurs once in each draft. For missing or repeated headings, select the text and copy it manually. Use **Undo restore** before your next draft edit to reverse the replacement.
+
 ## Reuse wording after an intake change
 
 Suppose you edited the scope to clarify a handoff and the client changes the deadline. Update **Timing** and choose **Create scope**. The new outline uses the new deadline. Open **Previous scope** to select the handoff wording and paste it into the new outline. **Copy previous scope** copies the entire earlier draft.

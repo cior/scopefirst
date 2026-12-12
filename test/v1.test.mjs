@@ -618,8 +618,9 @@ for (const standalone of [false, true]) {
       ['Edited · Timing', 'Removed · <em>Fee</em>', 'Added · Support']);
     assert.equal(panel.querySelector('em'), null);
     assert.doesNotMatch(panel.textContent, /Old price|Example/);
-    const buttons = panel.querySelectorAll('button');
+    const buttons = panel.querySelectorAll('button.link');
     assert.equal(buttons.length, 4);
+    assert.equal(panel.querySelectorAll('.restore').length, 1);
     for (const [index, id, expected] of [
       [0, 'saved-output', old], [1, 'scope-output', revised],
       [2, 'saved-output', '## <em>Fee</em>\nOld price'], [3, 'scope-output', '## Support\nOne week'],
@@ -638,6 +639,64 @@ for (const standalone of [false, true]) {
     assert.match(get('saved-status').textContent, /removed/);
     get('clear-saved').click();
     assert.equal(panel.textContent, '');
+  });
+
+  test(page + ' restores a moved section in place, leaving adjacent edits and spacing intact', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {save} = projectFiles(ui);
+    for (const [id, value] of Object.entries(sample)) fill(id, value);
+    get('form').requestSubmit();
+    const earlier = '## Timing\nMay\n### Review\nTBD\n~~~\n## Example\n~~~';
+    const saved = '## Fee\nOld price\n\n' + earlier + '\n';
+    const revised = '  ## TIMING  \nJune';
+    const current = '# 📦 Current\n' + revised + '\n \n\n## Fee\nNew price\n';
+    const expected = current.replace(revised, earlier);
+    fill('scope-output', current);
+    const original = JSON.parse((await save()).text);
+    await chooseMarkdown(ui, saved.replaceAll('\n', '\r\n'));
+    const panel = get('saved-sections');
+    const [fee, timing] = panel.querySelectorAll('.restore');
+    assert.equal(timing.textContent, 'Replace current section at line 2 with saved section at line 4');
+    timing.click();
+    const draft = get('scope-output');
+    assert.equal(draft.value, expected);
+    assert.equal(window.document.activeElement, draft);
+    assert.equal(draft.value.slice(draft.selectionStart, draft.selectionEnd), earlier);
+    assert.equal(get('saved-output').value, saved);
+    assert.equal(panel.textContent, '');
+    assert.ok(!get('placeholder-review').hidden && !get('compare-saved').hidden);
+    fee.click();
+    assert.equal((await save('download')).text, expected);
+    assert.deepEqual(JSON.parse((await save()).text), {...original, draft: expected});
+    get('compare-saved').click();
+    assert.deepEqual([...panel.querySelectorAll('strong')].map(el => el.textContent), ['Edited · Fee']);
+    get('undo-restore').click();
+    assert.equal(draft.value, current);
+    assert.equal(draft.value.slice(draft.selectionStart, draft.selectionEnd), revised);
+    assert.ok(get('placeholder-review').hidden);
+  });
+
+  test(page + ' restores a previous section past 500 lines and expires undo on the next edit', async t => {
+    const {get, fill} = await openUi(t, standalone);
+    for (const [id, value] of Object.entries(sample)) fill(id, value);
+    get('form').requestSubmit();
+    const old = '## Work\n- Guide';
+    fill('scope-output', old + '\n# Appendix\nPrevious notes');
+    get('form').requestSubmit();
+    const prefix = 'Text\n'.repeat(500);
+    fill('scope-output', prefix + '## Work');
+    get('compare-scopes').click();
+    const button = get('previous-sections').querySelector('.restore');
+    assert.equal(button.textContent, 'Replace current section at line 501 with previous section at line 1');
+    button.click();
+    assert.equal(get('scope-output').value, prefix + old);
+    assert.ok(get('comparison').hidden && get('empty-section-review').hidden);
+    assert.ok(!get('undo-restore').hidden);
+    fill('scope-output', 'Another edit');
+    assert.ok(get('undo-restore').hidden);
+    button.click();
+    assert.equal(get('scope-output').value, 'Another edit');
   });
 
   test(page + ' flags repeated titles without pairing them, even past the line comparison limit', async t => {
