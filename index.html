@@ -3,9 +3,9 @@
 <body><main class="shell"><header><div class="brand"><span class="brand-mark">s.</span> scopefirst <span class="beta">LOCAL PROTOTYPE</span></div><div class="offline"><span>●</span> OFFLINE BY DESIGN</div></header><section class="intro"><div class="eyebrow">CLEAR WORK. BETTER PROJECTS.</div><h1>Make room for <em>good work.</em></h1><p>A little clarity goes a long way. Turn your project details into a straightforward scope and a thoughtful change-request message.</p></section>
 <details class="projects">
   <summary>Save or open a project</summary>
-  <p>Project files include all intake answers, the visible scope and private change notes. Keep this plain-text file private. Use the scope downloads to share an outline.</p>
-  <p>Save before changing intake answers. Editing them clears the current scope.</p>
-  <button type="button" class="secondary" id="save-project">Save project</button>
+  <p>Save before changing intake answers. Editing them clears the current scope. To share just the outline, use the Markdown or HTML download.</p>
+  <p id="project-privacy">The JSON file saves all intake answers, the visible scope and <strong>private change notes in plain text</strong>. Store it securely like any other client document.</p>
+  <button type="button" class="secondary" id="save-project" aria-describedby="project-privacy">Save project</button>
   <button type="button" class="secondary" id="open-project">Open project…</button>
   <input type="file" id="project-file" accept=".json,application/json" hidden>
   <p id="project-status" role="status"></p>

@@ -142,6 +142,16 @@ for (const standalone of [false, true]) {
     assert.match(get('question-status').textContent, /All ten/);
   });
 
+  test(`${page} describes the privacy of project files beside Save project`, async t => {
+    const {get} = await openUi(t, standalone);
+    const button = get('save-project');
+    const note = get(button.getAttribute('aria-describedby'));
+    assert.ok(note && note === button.previousElementSibling);
+    assert.equal(note.hidden, false);
+    assert.match(note.textContent, /private change notes in plain text/i);
+    assert.match(note.textContent, /store .*client document/i);
+  });
+
   test(`${page} resumes an incomplete intake only after confirmation`, async t => {
     const ui = await openUi(t, standalone);
     const {get, fill} = ui;
