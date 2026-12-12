@@ -95,13 +95,13 @@
   <button type="button" id="next-preset" class="secondary" aria-describedby="preset-count">Select next preset prompt</button>
 </div>
 <details class="previous" id="saved-scope">
-  <summary>Compare with saved Markdown</summary>
-  <p id="saved-hint">Choose an earlier .md export from this project (UTF-8, up to 2 MiB). Check the client before restoring text. Restored wording becomes part of your draft and exports. Compare and restore sections in drafts with up to 100 named sections each. Individual line changes are available up to 500 lines per draft.</p>
-  <button type="button" class="secondary" id="choose-markdown" aria-describedby="saved-hint">Choose Markdown…</button>
-  <input type="file" id="markdown-file" accept=".md" hidden>
+  <summary>Compare with a saved scope</summary>
+  <p id="saved-hint">Choose Markdown (.md) or a saved project (.json) up to 2 MiB. Only the draft is compared. Check the client before restoring wording into your draft and exports. Compare and restore sections in drafts with up to 100 named sections each. Individual line changes are available up to 500 lines per draft.</p>
+  <button type="button" class="secondary" id="choose-saved" aria-describedby="saved-hint">Choose saved scope…</button>
+  <input type="file" id="saved-file" accept=".md,.json" hidden>
   <button type="button" class="link" id="clear-saved" hidden>Clear saved comparison</button>
   <p id="saved-name"></p>
-  <textarea id="saved-output" class="output" aria-label="Saved Markdown" readonly hidden></textarea>
+  <textarea id="saved-output" class="output" aria-label="Saved scope" readonly hidden></textarea>
   <button type="button" class="secondary" id="compare-saved" hidden>Compare again</button>
   <div id="saved-sections" class="section-changes" role="status"></div>
   <p id="saved-status" role="status"></p>

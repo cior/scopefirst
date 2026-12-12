@@ -381,7 +381,25 @@
     compare.textContent = 'Hide comparison';
     comparisonStatus.textContent = compareDrafts(previousOutput, 'previous', changes);
   });
-  const markdownFile = get('markdown-file');
+  // Opening and comparing must both reject projects renamed to .md. Their
+  // raw JSON can contain private notes that must never become draft text.
+  function parseScopeFile(bytes, markdown) {
+    let text;
+    try {
+      text = new TextDecoder('utf-8', {fatal: true}).decode(bytes);
+    } catch {
+      return {error: 'Choose a UTF-8 text file.'};
+    }
+    if (!markdown) {
+      return Scopebox.parseProject(text) ?? {error: 'Choose a valid Scopefirst v1 project file.'};
+    }
+    if (!text.trim() || text.includes('\0') || /^\s*(?:\{\s*"|<!doctype\s+html\b|<html\b)/i.test(text)) {
+      return {error: 'Choose a nonempty Markdown scope saved as UTF-8 text.'};
+    }
+    return {fields: Object.fromEntries(fields.map(id => [id, ''])), draft: text.replace(/\r\n?/g, '\n')};
+  }
+
+  const savedFile = get('saved-file');
   const savedOutput = get('saved-output');
   const savedStatus = get('saved-status');
   const savedLines = get('saved-lines');
@@ -390,7 +408,7 @@
   function clearSaved() {
     savedReader?.abort();
     savedReader = null;
-    markdownFile.value = '';
+    savedFile.value = '';
     get('saved-name').textContent = '';
     savedOutput.value = '';
     savedOutput.hidden = true;
@@ -410,38 +428,40 @@
   });
   get('clear-saved').addEventListener('click', () => {
     clearSaved();
-    get('choose-markdown').focus();
+    get('choose-saved').focus();
   });
-  get('choose-markdown').addEventListener('click', () => markdownFile.click());
-  markdownFile.addEventListener('change', () => {
-    const file = markdownFile.files[0];
+  get('choose-saved').addEventListener('click', () => savedFile.click());
+  savedFile.addEventListener('change', () => {
+    const file = savedFile.files[0];
     if (!file) return;
     clearSaved();
-    if (!/\.md$/i.test(file.name) || file.size > maxBytes) {
-      savedStatus.textContent = 'Choose a .md file of 2 MiB or less.';
+    const markdown = /\.md$/i.test(file.name);
+    if ((!markdown && !/\.json$/i.test(file.name)) || file.size > maxBytes) {
+      savedStatus.textContent = 'Choose a .md or .json file of 2 MiB or less.';
       return;
     }
-    savedStatus.textContent = 'Reading Markdown…';
+    savedStatus.textContent = markdown ? 'Reading Markdown…' : 'Reading saved project…';
     get('clear-saved').hidden = false;
     const reader = new FileReader();
     savedReader = reader;
-    reader.onerror = () => {
+    function failed(message) {
       clearSaved();
-      savedStatus.textContent = 'Could not read the Markdown file. Try again.';
-    };
+      savedStatus.textContent = message;
+    }
+    reader.onerror = () => failed('Could not read the file. Try again.');
     reader.onload = () => {
       savedReader = null;
-      if (!reader.result.trim() || reader.result.includes('\0')) {
-        clearSaved();
-        savedStatus.textContent = 'Choose a nonempty Markdown file saved as UTF-8 text.';
-        return;
+      const {draft, error} = parseScopeFile(reader.result, markdown);
+      if (error) return failed(error);
+      if (!draft?.trim() || draft.includes('\0')) {
+        return failed('Choose a project with a nonempty text draft. Templates have no draft to compare.');
       }
       get('saved-name').textContent = file.name;
-      savedOutput.value = reader.result;
+      savedOutput.value = draft;
       savedOutput.hidden = false;
       reviewSaved();
     };
-    reader.readAsText(file);
+    reader.readAsArrayBuffer(file);
   });
   function clearPrevious() {
     previous.hidden = true;
@@ -727,28 +747,17 @@
     reader.onload = () => {
       projectReader = null;
       get('open-project').disabled = false;
-      let text;
-      try {
-        text = new TextDecoder('utf-8', {fatal: true}).decode(reader.result);
-      } catch {
-        return resetProjectPrompt('Choose a UTF-8 text file. Your work is unchanged.');
-      }
+      const data = parseScopeFile(reader.result, markdown);
+      if (data.error) return resetProjectPrompt(data.error + ' Your work is unchanged.');
+      pending = data;
       if (markdown) {
-        // A renamed project could put private notes directly into a shareable draft.
-        if (!text.trim() || text.includes('\0') || /^\s*(?:\{\s*"|<!doctype\s+html\b|<html\b)/i.test(text)) {
-          return resetProjectPrompt('Choose a nonempty Markdown scope. Your work is unchanged.');
-        }
-        const draft = text.replace(/\r\n?/g, '\n');
-        pending = {fields: Object.fromEntries(fields.map(id => [id, ''])), draft};
-        get('incoming-draft').value = draft;
+        get('incoming-draft').value = data.draft;
         get('markdown-preview').hidden = false;
         status.textContent = `Ready to edit “${file.name}”.`;
       } else {
-        pending = Scopebox.parseProject(text);
-        if (!pending) return resetProjectPrompt('Choose a valid Scopefirst v1 project file. Your work is unchanged.');
-        const title = pending.fields.project.trim() || 'Untitled project';
+        const title = data.fields.project.trim() || 'Untitled project';
         status.textContent = `Ready to open “${title}”.`;
-        previewTemplate(pending);
+        previewTemplate(data);
       }
       get('project-confirm').hidden = false;
     };

@@ -233,8 +233,8 @@ function projectFiles({window, get}) {
   return {save, open, downloads};
 }
 
-function chooseMarkdown({window, get}, text, name = 'earlier.md') {
-  const picker = get('markdown-file');
+function chooseSaved({window, get}, text, name = 'earlier.md') {
+  const picker = get('saved-file');
   const file = new window.File([text], name);
   Object.defineProperty(picker, 'files', {value: [file], configurable: true});
   const Reader = window.FileReader;
@@ -454,7 +454,7 @@ for (const standalone of [false, true]) {
     fill('scope-output', 'Earlier edits');
     get('form').requestSubmit();
     get('make-change').click();
-    await chooseMarkdown(ui, 'Earlier reference');
+    await chooseSaved(ui, 'Earlier reference');
     const original = get('scope-output').value;
     const draft = '# 📦\n<em>Timing TBD</em>\n## Included work\n- Logo\n## Not included\n- Logo\n';
     await open('\uFEFF' + draft.replaceAll('\n', '\r\n'), '<b>Draft</b>.MD');
@@ -567,7 +567,7 @@ for (const standalone of [false, true]) {
     const status = get('saved-status');
     const rows = get('saved-lines');
     const old = '📦 Delivery\n<em>One round</em>\n';
-    await chooseMarkdown(ui, old.replaceAll('\n', '\r\n'), '<b>Export</b>.MD');
+    await chooseSaved(ui, old.replaceAll('\n', '\r\n'), '<b>Export</b>.MD');
     assert.ok(saved.readOnly && !saved.hidden);
     assert.equal(saved.value, old);
     assert.equal(get('saved-name').textContent, '<b>Export</b>.MD');
@@ -602,6 +602,74 @@ for (const standalone of [false, true]) {
     assert.equal(get('scope-output').value, current);
   });
 
+  test(page + ' compares only the edited draft of a saved project and restores one section', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {save} = projectFiles(ui);
+    for (const [id, value] of Object.entries(sample)) fill(id, value);
+    get('form').requestSubmit();
+    fill('scope-output', 'Keep previous edits');
+    get('form').requestSubmit();
+    const current = '## Timing\nJune\n\n## Revision cap\nTwo rounds';
+    fill('scope-output', current);
+    const original = JSON.parse((await save()).text);
+    const draft = '## Revision cap\nOne round\n\n## Timing\nMay';
+    const fields = {...original.fields, timing: 'Unused schedule', change: 'Private note', client: 'Other client'};
+    const reference = JSON.stringify({...original, fields, draft});
+    assert.match(get('saved-file').accept, /\.json/);
+    await chooseSaved(ui, reference, 'earlier.JSON');
+    assert.ok(get('saved-output').readOnly && !get('saved-output').hidden);
+    assert.equal(get('saved-output').value, draft);
+    assert.doesNotMatch(get('saved-scope').textContent, /Unused schedule|Private note|Other client/);
+    assert.match(get('saved-lines').textContent, /May/);
+    assert.deepEqual(JSON.parse((await save()).text), original);
+    const timing = [...get('saved-sections').querySelectorAll('li')].find(item => item.textContent.includes('Timing'));
+    timing.querySelector('.restore').click();
+    const restored = current.replace('June', 'May');
+    assert.equal((await save('download')).text, restored);
+    assert.equal((await save('download-html')).text, renderHtml(restored));
+    assert.deepEqual(JSON.parse((await save()).text), {...original, draft: restored});
+    assert.equal(get('previous-output').value, 'Keep previous edits');
+    get('compare-saved').click();
+    assert.doesNotMatch(get('saved-sections').textContent, /Timing/);
+    get('undo-restore').click();
+    assert.equal(get('scope-output').value, current);
+    const reading = chooseSaved(ui, reference, 'pending.json');
+    await chooseSaved(ui, 'Newer selection');
+    assert.equal(await reading, 'abort');
+    assert.equal(get('saved-output').value, 'Newer selection');
+  });
+
+  test(page + ' rejects invalid comparisons without exposing project fields or stale restore actions', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {save} = projectFiles(ui);
+    for (const [id, value] of Object.entries(sample)) fill(id, value);
+    get('form').requestSubmit();
+    const original = await save();
+    const data = JSON.parse(original.text);
+    data.fields.change = 'Private note';
+    const file = JSON.stringify(data);
+    for (const [text, name, error] of [
+      [file, 'renamed.md', /Markdown/],
+      [JSON.stringify({...data, version: 2}), 'future.json', /valid Scopefirst/],
+      [file.slice(0, -1), 'partial.json', /valid Scopefirst/],
+      [new Uint8Array([0xc3, 0x28]), 'invalid.md', /UTF-8/],
+      ['x'.repeat(2 * 1024 * 1024 + 1), 'large.json', /2 MiB/],
+      ...[null, '  \n', 'a\0b'].map(draft => [JSON.stringify({...data, draft}), 'empty.json', /nonempty text draft/]),
+    ]) {
+      await chooseSaved(ui, '## Timing\nBefore');
+      assert.ok(get('saved-sections').childElementCount);
+      await chooseSaved(ui, text, name);
+      assert.match(get('saved-status').textContent, error);
+      assert.equal(get('saved-output').value + get('saved-name').textContent, '');
+      assert.equal(get('saved-sections').childElementCount + get('saved-lines').childElementCount, 0);
+      assert.ok(get('saved-output').hidden && get('compare-saved').hidden);
+      assert.doesNotMatch(get('saved-scope').textContent, /Private note/);
+    }
+    assert.equal((await save()).text, original.text);
+  });
+
   test(page + ' compares named sections across moves and selects whole sections in either draft', async t => {
     const ui = await openUi(t, standalone);
     const {get, fill, window} = ui;
@@ -615,7 +683,7 @@ for (const standalone of [false, true]) {
     const current = ['# 📦 Current', revised, example, '## Support\nOne week'].join('\n');
     fill('scope-output', current);
     get('saved-scope').open = true;
-    await chooseMarkdown(ui, saved.replaceAll('\n', '\r\n'));
+    await chooseSaved(ui, saved.replaceAll('\n', '\r\n'));
     const panel = get('saved-sections');
     assert.deepEqual([...panel.querySelectorAll('strong')].map(el => el.textContent),
       ['Edited · Timing', 'Removed · <em>Fee</em>', 'Added · Support']);
@@ -657,7 +725,7 @@ for (const standalone of [false, true]) {
     const expected = current.replace(revised, earlier);
     fill('scope-output', current);
     const original = JSON.parse((await save()).text);
-    await chooseMarkdown(ui, saved.replaceAll('\n', '\r\n'));
+    await chooseSaved(ui, saved.replaceAll('\n', '\r\n'));
     const panel = get('saved-sections');
     const [fee, timing] = panel.querySelectorAll('.restore');
     assert.equal(timing.textContent, 'Replace current section at line 2 with saved section at line 4');
@@ -691,7 +759,7 @@ for (const standalone of [false, true]) {
     get('replace-project').click();
     const section = '## Timing\nTBD\n### Example\n~~~\n## Phase\n~~~';
     const saved = '# Plan\n' + section + '\n\n# Appendix\nSeparate notes';
-    await chooseMarkdown(ui, saved.replaceAll('\n', '\r\n'));
+    await chooseSaved(ui, saved.replaceAll('\n', '\r\n'));
     const panel = get('saved-sections');
     const control = panel.querySelector('details');
     assert.equal(control.querySelector('summary').textContent, 'Restore saved section from line 2');
@@ -754,11 +822,11 @@ for (const standalone of [false, true]) {
     await open('## Work\nSite', 'plan.md');
     get('replace-project').click();
     const panel = get('saved-sections');
-    await chooseMarkdown(ui, '## Fee\nFirst\n## FEE\nSecond');
+    await chooseSaved(ui, '## Fee\nFirst\n## FEE\nSecond');
     assert.match(panel.textContent, /Repeated heading/);
     assert.equal(panel.querySelector('details'), null);
     fill('scope-output', '## Work\nSite\n'.repeat(100));
-    await chooseMarkdown(ui, '## Fee\nFixed');
+    await chooseSaved(ui, '## Fee\nFixed');
     assert.match(panel.textContent, /already has 100 sections/);
     assert.equal(panel.querySelector('details'), null);
   });
@@ -815,12 +883,12 @@ for (const standalone of [false, true]) {
     for (const [id, value] of Object.entries(sample)) fill(id, value);
     get('form').requestSubmit();
     fill('scope-output', '## Timing\nMay');
-    await chooseMarkdown(ui, '## Timing\n~~~\n## Fee');
+    await chooseSaved(ui, '## Timing\n~~~\n## Fee');
     const panel = get('saved-sections');
     assert.match(panel.textContent, /saved draft.*line 2/);
     assert.equal(panel.querySelector('button'), null);
     assert.ok(get('saved-lines').querySelector('.restore'));
-    await chooseMarkdown(ui, '## Timing\nJune');
+    await chooseSaved(ui, '## Timing\nJune');
     fill('scope-output', '## Phase\nItem\n'.repeat(101));
     get('compare-saved').click();
     assert.match(panel.textContent, /current draft.*100 sections/);
@@ -845,7 +913,7 @@ for (const standalone of [false, true]) {
     await open(project.text);
     assert.ok(!get('project-confirm').hidden);
     get('saved-scope').open = true;
-    await chooseMarkdown(ui, old.replaceAll('\n', '\r\n'));
+    await chooseSaved(ui, old.replaceAll('\n', '\r\n'));
     const actions = get('saved-lines').querySelectorAll('.restore');
     assert.equal(actions.length, 2);
     assert.equal(actions[1].textContent, 'Replace current line 3 with saved lines 3–4');
@@ -921,27 +989,27 @@ for (const standalone of [false, true]) {
     get('form').requestSubmit();
     const status = get('saved-status');
     const saved = get('saved-output');
-    await chooseMarkdown(ui, 'Line\n'.repeat(500));
+    await chooseSaved(ui, 'Line\n'.repeat(500));
     assert.match(status.textContent, /500 lines/);
     assert.equal(get('saved-lines').children.length, 0);
     for (const [text, name, error] of [
-      ['{}', 'project.json', /\.md/],
+      ['{}', 'project.txt', /\.md/],
       ['é'.repeat(1024 * 1024) + 'x', 'large.md', /2 MiB/],
       ['  \n', 'empty.md', /nonempty/],
       ['Binary\0data', 'invalid.md', /UTF-8/],
     ]) {
-      await chooseMarkdown(ui, text, name);
+      await chooseSaved(ui, text, name);
       assert.match(status.textContent, error);
       assert.equal(saved.value, '');
       assert.equal(get('scope-output').value, scope(sample));
     }
-    await chooseMarkdown(ui, 'Earlier wording');
+    await chooseSaved(ui, 'Earlier wording');
     assert.match(get('saved-lines').textContent, /Earlier wording/);
     get('clear-saved').click();
     assert.equal(get('saved-lines').children.length, 0);
     assert.equal(saved.value, '');
     for (const reset of [() => get('clear-saved').click(), () => fill('client', 'New client')]) {
-      const reading = chooseMarkdown(ui, 'Earlier wording');
+      const reading = chooseSaved(ui, 'Earlier wording');
       assert.match(status.textContent, /Reading/);
       reset();
       assert.equal(await reading, 'abort');
