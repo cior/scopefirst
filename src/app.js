@@ -45,6 +45,7 @@
     updateDraftOverlap();
     updateTiming();
     updateMatchCounts();
+    updateRequired();
   }
   function updateDraftOverlap() {
     const match = Scopebox.firstDraftOverlap(scopeOutput.value);
@@ -152,6 +153,7 @@
   });
   function showScope(draft, {reopened = false} = {}) {
     clearRestore();
+    if (reopened) resetRequired();
     generatedDraft = reopened ? null : draft;
     intakeDraft = reopened && draft !== null ? outlineFromIntake() : generatedDraft;
     get('compare-intake').hidden = intakeDraft === null;
@@ -185,6 +187,101 @@
     compare.setAttribute('aria-expanded', 'false');
     compare.textContent = 'Compare drafts';
   }
+  function sectionStart(text, section) {
+    let start = 0;
+    for (let i = 1; i < section.line; i++) start = text.indexOf('\n', start) + 1;
+    return start;
+  }
+  function selectButton(field, side, section) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'link';
+    button.textContent = `Select ${side} section · line ${section.line}`;
+    button.addEventListener('click', () => {
+      const start = sectionStart(field.value, section);
+      field.focus();
+      field.setSelectionRange(start, start + section.text.length);
+    });
+    return button;
+  }
+  const requiredTitles = get('required-titles');
+  const requiredStatus = get('required-status');
+  const requiredFindings = get('required-findings');
+  function resetRequired() {
+    requiredTitles.value = '';
+    get('required-review').open = false;
+  }
+  function updateRequired(useCurrent = false) {
+    requiredFindings.replaceChildren();
+    const titles = new Map();
+    for (const line of requiredTitles.value.split('\n')) {
+      const title = line.trim();
+      const key = title.toLowerCase();
+      if (title && !titles.has(key)) titles.set(key, title);
+      if (titles.size > maxSections) break;
+    }
+    get('use-headings').hidden = titles.size > 0;
+    get('clear-titles').hidden = !titles.size;
+    if (!titles.size && !useCurrent) {
+      requiredStatus.textContent = '';
+      return;
+    }
+    if (titles.size > maxSections) {
+      requiredStatus.textContent = `Check up to ${maxSections} titles at a time.`;
+      return;
+    }
+    const groups = new Map();
+    try {
+      for (const section of Scopebox.draftSections(scopeOutput.value)) {
+        const key = section.title.toLowerCase();
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(section);
+      }
+    } catch (error) {
+      requiredStatus.textContent = 'Check paused';
+      requiredFindings.textContent = error.message;
+      return;
+    }
+    if (useCurrent && !titles.size) {
+      if (!groups.size) {
+        requiredStatus.textContent = 'No named ## headings found.';
+        return;
+      }
+      for (const [key, group] of groups) titles.set(key, group[0].title);
+      requiredTitles.value = [...titles.values()].join('\n');
+      get('use-headings').hidden = true;
+      get('clear-titles').hidden = false;
+      requiredTitles.focus();
+    }
+    const list = document.createElement('ul');
+    let missing = 0, repeated = 0;
+    for (const [key, title] of titles) {
+      const sections = groups.get(key) ?? [];
+      if (sections.length === 1) continue;
+      const item = document.createElement('li');
+      if (!sections.length) {
+        missing++;
+        item.textContent = 'Missing · ' + title;
+      } else {
+        repeated++;
+        item.append('Repeated · ' + title, document.createElement('br'));
+        for (const section of sections) item.append(selectButton(scopeOutput, 'current', section));
+      }
+      list.append(item);
+    }
+    if (list.childElementCount) requiredFindings.append(list);
+    const summary = missing || repeated
+      ? `${missing} missing · ${repeated} repeated`
+      : `${titles.size} of ${titles.size} present once`;
+    if (requiredStatus.textContent !== summary) requiredStatus.textContent = summary;
+  }
+  requiredTitles.addEventListener('input', () => updateRequired());
+  get('use-headings').addEventListener('click', () => updateRequired(true));
+  get('clear-titles').addEventListener('click', () => {
+    requiredTitles.value = '';
+    updateRequired();
+    requiredTitles.focus();
+  });
   function compareSections(reference, source) {
     const panel = get(reference === previousOutput ? 'previous-sections' : 'saved-sections');
     panel.replaceChildren();
@@ -208,23 +305,6 @@
     }
     if (!groups.size) return;
 
-    function sectionStart(text, section) {
-      let start = 0;
-      for (let i = 1; i < section.line; i++) start = text.indexOf('\n', start) + 1;
-      return start;
-    }
-    function selectButton(field, side, section) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'link';
-      button.textContent = `Select ${side} section · line ${section.line}`;
-      button.addEventListener('click', () => {
-        const start = sectionStart(field.value, section);
-        field.focus();
-        field.setSelectionRange(start, start + section.text.length);
-      });
-      return button;
-    }
     function restoreButton(earlier, current) {
       const button = document.createElement('button');
       button.type = 'button';
@@ -542,6 +622,7 @@
   form.addEventListener('input', event => {
     if (identityFields.includes(event.target.id)) {
       clearPrevious();
+      resetRequired();
       markdownCopy = null;
       resetTemplate();
     } else keepEdits(null);

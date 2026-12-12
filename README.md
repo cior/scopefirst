@@ -32,7 +32,17 @@ The check looks for whole words and phrases in the current draft, ignoring case.
 
 If you delete the last item under `## Deliverables` and leave the heading, the editor counts an empty section. Choose **Select next empty section** to highlight the heading. Add the missing text or remove the heading. The button cycles through the draft, and the count updates as you edit. You can still export the draft as written.
 
-The editor and CLI check named `##` sections using the same boundaries as **Share selected sections**. Blank lines and lone bullet markers (`-`, `*`, `+`, `•`) leave a section empty. A subsection heading or fenced example counts as content. The check cannot judge completeness. To catch a deleted heading, [require it in the CLI review](#check-for-missing-or-repeated-headings).
+The editor and CLI check named `##` sections using the same boundaries as **Share selected sections**. Blank lines and lone bullet markers (`-`, `*`, `+`, `•`) leave a section empty. A subsection heading or fenced example counts as content. The check cannot judge completeness.
+
+## Keep track of required sections while editing
+
+Before reorganizing a draft, open **Check required sections** and choose **Use current headings**. Delete any optional titles from the list. You can also type your own titles, one per line without the hashes. For example, add `Revision cap` even if your draft doesn't have that section yet.
+
+The summary updates as you edit, even when the panel is closed. If you delete **Revision cap** and paste **Timing** twice, expand the panel to see the missing title and select each copy of **Timing** by line number. The check leaves the draft unchanged and never blocks an export.
+
+The check ignores case, surrounding spaces, repeated entries in your list and headings inside fenced examples. It supports up to 100 distinct titles and 100 named `##` sections. Close any unfinished code block to resume checking. For the command line, use [`--require-section`](#check-for-missing-or-repeated-headings).
+
+The list stays in this tab when you regenerate the draft. Choose **Clear list** to start over. Changing the client, studio or project name, replacing the project or reloading the page also clears the list. Project saves and exports leave it out.
 
 ## Catch a date changed in only one place
 

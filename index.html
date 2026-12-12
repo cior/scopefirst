@@ -95,6 +95,14 @@
   <span id="preset-count" role="status"></span>
   <button type="button" id="next-preset" class="secondary" aria-describedby="preset-count">Select next preset prompt</button>
 </div>
+<details class="previous" id="required-review">
+  <summary>Check required sections <span id="required-status" role="status"></span></summary>
+  <p id="required-hint">List the ## headings you want exactly once, one title per line without the hashes. This check stays in this tab and is left out of saves and exports.</p>
+  <label>Required titles<textarea id="required-titles" rows="3" placeholder="Deliverables&#10;Revision cap" aria-describedby="required-hint" autocomplete="off"></textarea></label>
+  <button type="button" id="use-headings" class="secondary">Use current headings</button>
+  <button type="button" id="clear-titles" class="link" hidden>Clear list</button>
+  <div id="required-findings" class="section-changes"></div>
+</details>
 <details class="previous" id="saved-scope">
   <summary>Compare with intake or a saved scope</summary>
   <p id="saved-hint">Use the outline from your current intake when available, or choose Markdown (.md) or a saved project (.json) up to 2 MiB. Only the draft from a saved project is compared. Switching sources replaces the comparison and keeps your edits. Check the client and any private details before restoring text. Compare up to 100 named sections or 500 lines per draft.</p>

@@ -392,6 +392,81 @@ for (const standalone of [false, true]) {
     assert.equal(count.textContent, '');
   });
 
+  test(page + ' checks required titles and selects repeated sections without changing the draft', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {open, save} = projectFiles(ui);
+    const draft = '# 📦\n## Timing\nMay\n\n  ## TIMING  \nJune\n~~~\n## Revision cap\n~~~\n### Revision cap';
+    await open(draft, 'scope.md');
+    get('replace-project').click();
+    await expandDetails(get('required-review'));
+    const field = get('scope-output');
+    const status = get('required-status');
+    const findings = get('required-findings');
+    get('use-headings').click();
+    assert.equal(get('required-titles').value, 'Timing');
+    assert.equal(status.textContent, '0 missing · 1 repeated');
+    fill('required-titles', ' timing \n\nTiming\nRevision cap\n<em>Internal only</em>');
+    assert.equal(status.textContent, '2 missing · 1 repeated');
+    assert.match(findings.textContent, /Missing · Revision cap/);
+    assert.match(findings.textContent, /Missing · <em>Internal only<\/em>/);
+    assert.equal(findings.querySelector('em'), null);
+    const buttons = [...findings.querySelectorAll('button')];
+    assert.deepEqual(buttons.map(b => b.textContent), ['Select current section · line 2', 'Select current section · line 5']);
+    for (const [i, expected] of ['## Timing\nMay', draft.slice(draft.indexOf('  ##'))].entries()) {
+      buttons[i].click();
+      assert.equal(window.document.activeElement, field);
+      assert.equal(field.value.slice(field.selectionStart, field.selectionEnd), expected);
+    }
+    checkUnsaved(ui, '');
+    assert.equal((await save('download')).text, draft);
+    assert.doesNotMatch((await save()).text + (await save('download-html')).text, /Internal only/);
+    fill('required-titles', 'Timing\nRevision cap');
+    fill('scope-output', '## Revision cap\nOne round\n## Timing');
+    assert.equal(status.textContent, '2 of 2 present once');
+    assert.equal(findings.textContent, '');
+    assert.equal(get('empty-section-count').textContent, '1 empty section');
+    await open('## Other', 'other.md');
+    get('replace-project').click();
+    assert.equal(get('required-titles').value, '');
+    assert.equal(status.textContent, '');
+    assert.ok(!get('required-review').open);
+  });
+
+  test(page + ' keeps a heading list across regeneration and pauses on incomplete or oversized drafts', async t => {
+    const {get, fill} = await openUi(t, standalone);
+    for (const [id, value] of Object.entries(sample)) fill(id, value);
+    get('form').requestSubmit();
+    const titles = get('required-titles');
+    const status = get('required-status');
+    const findings = get('required-findings');
+    get('use-headings').click();
+    const original = titles.value;
+    assert.match(original, /Revision cap/);
+    fill('revisions', '');
+    get('form').requestSubmit();
+    assert.equal(titles.value, original);
+    assert.equal(findings.textContent, 'Missing · Revision cap');
+    fill('scope-output', '## Timing\n~~~\n## Revision cap');
+    assert.equal(status.textContent, 'Check paused');
+    assert.match(findings.textContent, /line 2/);
+    assert.doesNotMatch(findings.textContent, /Missing/);
+    fill('scope-output', '## Title\n'.repeat(101));
+    assert.match(findings.textContent, /100 sections/);
+    fill('scope-output', '## Title\nText');
+    fill('required-titles', Array.from({length: 101}, (_, i) => String(i)).join('\n'));
+    assert.match(status.textContent, /100 titles/);
+    assert.equal(findings.textContent, '');
+    get('clear-titles').click();
+    assert.equal(status.textContent, '');
+    assert.ok(!get('use-headings').hidden);
+    get('use-headings').click();
+    assert.equal(status.textContent, '1 of 1 present once');
+    fill('client', 'Another client');
+    assert.equal(titles.value, '');
+    assert.equal(status.textContent, '');
+  });
+
   test(page + ' copies and exports just the selected draft sections in document order', async t => {
     const ui = await openUi(t, standalone);
     const {get, fill, window} = ui;
