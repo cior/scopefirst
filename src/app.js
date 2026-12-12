@@ -72,6 +72,7 @@
     scopeOutput.value = draft ?? '';
     updatePlaceholders();
     get('results').hidden = draft === null;
+    resetComparison();
     get('empty').hidden = draft !== null;
     get('change-result').hidden = true;
     get('change-output').value = '';
@@ -82,8 +83,80 @@
   const identityFields = ['client', 'provider', 'project'];
   const previousOutput = get('previous-output');
   const previousStatus = get('previous-status');
+  const compare = get('compare-scopes');
+  const changes = get('changed-lines');
+  const comparisonStatus = get('comparison-status');
+  function resetComparison() {
+    changes.replaceChildren();
+    comparisonStatus.textContent = '';
+    get('comparison').hidden = true;
+    compare.hidden = previous.hidden || get('results').hidden;
+    compare.setAttribute('aria-expanded', 'false');
+    compare.textContent = 'Compare drafts';
+  }
+  function compareDrafts() {
+    const maxLines = 500;
+    const lines = field => field.value ? field.value.split('\n', maxLines + 1) : [];
+    const before = lines(previousOutput);
+    const after = lines(scopeOutput);
+    if (before.length > maxLines || after.length > maxLines) {
+      comparisonStatus.textContent = `Compare drafts supports up to ${maxLines} lines per draft. Both drafts are unchanged.`;
+      return;
+    }
+
+    // Longest common subsequence keeps insertions from shifting every later match.
+    const common = Array.from({length: before.length + 1}, () => new Uint16Array(after.length + 1));
+    for (let i = before.length - 1; i >= 0; i--) {
+      for (let j = after.length - 1; j >= 0; j--) {
+        common[i][j] = before[i] === after[j]
+          ? 1 + common[i + 1][j + 1]
+          : Math.max(common[i + 1][j], common[i][j + 1]);
+      }
+    }
+    let removed = 0, added = 0;
+    function showLine(field, line, index, start) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      const old = field === previousOutput;
+      button.className = old ? 'removed' : 'added';
+      const label = document.createElement('strong');
+      label.textContent = `${old ? 'Removed · previous' : 'Added · current'} line ${index + 1}`;
+      button.append(label, line || '(blank line)');
+      button.addEventListener('click', () => {
+        field.focus();
+        field.setSelectionRange(start, start + line.length);
+      });
+      changes.append(button);
+    }
+    let i = 0, j = 0, oldStart = 0, newStart = 0;
+    while (i < before.length || j < after.length) {
+      if (before[i] === after[j]) {
+        oldStart += before[i++].length + 1;
+        newStart += after[j++].length + 1;
+      } else if (j === after.length || (i < before.length && common[i + 1][j] >= common[i][j + 1])) {
+        showLine(previousOutput, before[i], i, oldStart);
+        oldStart += before[i++].length + 1;
+        removed++;
+      } else {
+        showLine(scopeOutput, after[j], j, newStart);
+        newStart += after[j++].length + 1;
+        added++;
+      }
+    }
+    comparisonStatus.textContent = removed || added
+      ? `${removed} removed · ${added} added. Choose a line to select it in its draft.`
+      : 'The drafts are identical.';
+  }
+  compare.addEventListener('click', () => {
+    if (!get('comparison').hidden) return resetComparison();
+    get('comparison').hidden = false;
+    compare.setAttribute('aria-expanded', 'true');
+    compare.textContent = 'Hide comparison';
+    compareDrafts();
+  });
   function clearPrevious() {
     previous.hidden = true;
+    resetComparison();
     previous.open = false;
     previousOutput.value = '';
     previousStatus.textContent = '';
@@ -135,6 +208,7 @@
   }
   scopeOutput.addEventListener('input', () => {
     get('action-status').textContent = '';
+    resetComparison();
     updatePlaceholders();
   });
   get('copy-scope').addEventListener('click', () => copy(scopeOutput));

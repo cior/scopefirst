@@ -146,6 +146,95 @@ function projectFiles({window, get}) {
 
 for (const standalone of [false, true]) {
   const page = standalone ? 'offline bundle' : 'source page';
+  test(page + ' compares exact lines and selects wording in the right draft', async t => {
+    const ui = await openUi(t, standalone);
+    const {window, get, fill} = ui;
+    const {save, open} = projectFiles(ui);
+    const compare = get('compare-scopes');
+    const changes = get('changed-lines');
+    const old = '📦 Delivery\nSame\n  <em>Old wording</em>  \nSame\nEnd';
+    const current = '📦 Delivery\nNew item\nSame\nRevised\nSame\nEnd\n';
+    for (const [id, value] of Object.entries(sample)) fill(id, value);
+    get('form').requestSubmit();
+    assert.ok(compare.hidden);
+    fill('scope-output', old);
+    fill('timing', 'May');
+    assert.ok(compare.hidden);
+    get('form').requestSubmit();
+    fill('scope-output', current);
+    assert.ok(!compare.hidden && get('comparison').hidden);
+    compare.click();
+    assert.equal(compare.getAttribute('aria-expanded'), 'true');
+    assert.match(get('comparison-status').textContent, /1 removed · 3 added/);
+    assert.equal(changes.querySelector('em'), null);
+    const rows = [...changes.children];
+    assert.deepEqual(rows.map(row => row.querySelector('strong').textContent), [
+      'Added · current line 2', 'Removed · previous line 3', 'Added · current line 4', 'Added · current line 7',
+    ]);
+    function select(row, id, text) {
+      row.click();
+      const field = get(id);
+      assert.equal(window.document.activeElement, field);
+      assert.equal(field.value.slice(field.selectionStart, field.selectionEnd), text);
+    }
+    select(rows[1], 'previous-output', '  <em>Old wording</em>  ');
+    select(rows[2], 'scope-output', 'Revised');
+    select(rows[3], 'scope-output', '');
+    assert.equal(get('scope-output').selectionStart, current.length);
+    assert.equal(get('previous-output').value, old);
+    assert.equal(get('scope-output').value, current);
+    const project = await save();
+    for (const file of [project, await save('download'), await save('download-html')]) {
+      assert.match(file.text, /Revised/);
+      assert.doesNotMatch(file.text, /Old wording|Added · current|Removed · previous/);
+    }
+    compare.click();
+    assert.equal(compare.getAttribute('aria-expanded'), 'false');
+    assert.equal(changes.children.length, 0);
+    compare.click();
+    fill('scope-output', old);
+    assert.ok(get('comparison').hidden);
+    assert.equal(changes.children.length, 0);
+    compare.click();
+    assert.match(get('comparison-status').textContent, /identical/);
+    fill('scope-output', '');
+    compare.click();
+    assert.match(get('comparison-status').textContent, /5 removed · 0 added/);
+    await open(project.text);
+    get('replace-project').click();
+    assert.ok(compare.hidden && get('comparison').hidden);
+    assert.equal(changes.children.length, 0);
+    assert.equal(get('comparison-status').textContent, '');
+  });
+
+  test(page + ' bounds comparisons and clears results when either draft disappears', async t => {
+    const {get, fill} = await openUi(t, standalone);
+    for (const [id, value] of Object.entries(sample)) fill(id, value);
+    get('form').requestSubmit();
+    const limit = 'Item\n'.repeat(499) + 'End';
+    fill('scope-output', limit);
+    get('form').requestSubmit();
+    const compare = get('compare-scopes');
+    const summary = () => get('comparison-status').textContent;
+    fill('scope-output', limit + '\nExtra');
+    compare.click();
+    assert.match(summary(), /500 lines/);
+    assert.equal(get('changed-lines').children.length, 0);
+    assert.equal(get('scope-output').value, limit + '\nExtra');
+    fill('scope-output', limit + ' ');
+    compare.click();
+    assert.match(summary(), /1 removed · 1 added/);
+    get('clear-previous').click();
+    assert.ok(compare.hidden);
+    assert.equal(summary(), '');
+    get('form').requestSubmit();
+    compare.click();
+    assert.ok(get('changed-lines').children.length > 0);
+    fill('client', 'Another project');
+    assert.ok(compare.hidden);
+    assert.equal(get('changed-lines').children.length, 0);
+  });
+
   test(page + ' selects draft placeholders in order, preserving surrounding text', async t => {
     const {window, get, fill} = await openUi(t, standalone);
     for (const [key, value] of Object.entries({...sample, timing: 'TBC', price: 'Fixed fee, travel TBD'})) fill(key, value);

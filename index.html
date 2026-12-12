@@ -41,8 +41,13 @@
   <p id="previous-hint">Copy wording you want to reuse. This draft stays in this tab and is excluded from saved projects and exports.</p>
   <textarea id="previous-output" class="output" aria-label="Previous scope" aria-describedby="previous-hint" readonly></textarea>
   <button type="button" id="copy-previous" class="secondary">Copy previous scope</button>
+  <button type="button" id="compare-scopes" class="secondary" aria-expanded="false" aria-controls="comparison" hidden>Compare drafts</button>
   <button type="button" id="clear-previous" class="link">Clear previous scope</button>
   <p id="previous-status" role="status"></p>
+  <div id="comparison" hidden>
+    <p id="comparison-status" role="status"></p>
+    <div id="changed-lines"></div>
+  </div>
 </details>
 <div id="empty" class="empty"><div class="empty-icon">✺</div><h3>Less guessing. More making.</h3><p>Your project outline and change-request message will show up here.</p></div><div id="results" hidden><p class="muted notice">Review the outline with your client. Editable project outline for discussion, not a legal contract or legal advice.</p><div class="section-label"><h3>Project scope</h3><button type="button" id="copy-scope" class="link">Copy</button></div>
 <textarea id="scope-output" class="output" aria-label="Project scope" aria-describedby="placeholder-count"></textarea>

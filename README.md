@@ -48,6 +48,10 @@ Suppose you edited the scope to clarify a handoff and the client changes the dea
 
 The page keeps one previous draft when you revise intake answers or regenerate a scope. It keeps edited or reopened drafts, so regenerating untouched outlines won't displace your edits. The previous draft stays in the tab and is excluded from project files, Markdown and HTML exports.
 
+To spot lost wording, choose **Compare drafts** under **Previous scope** after creating the new outline. Choose a removed line to select it in the previous draft for copying, or an added line to select it in the current draft for editing. Neither action changes the text.
+
+The comparison matches exact lines, including spaces and blank lines. A rewritten line appears once as removed and once as added. Editing the draft closes the comparison. Run it again to review your changes. Comparison supports up to 500 lines per draft and stays out of project files and exports.
+
 Save your work before changing the client, studio or project name. Changing any of those names, replacing the project or reloading the page clears both drafts. **Clear previous scope** removes only the earlier draft.
 
 ## Catch work listed on both sides of the scope
