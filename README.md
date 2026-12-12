@@ -14,6 +14,12 @@ node dist/cli.js ui --out scopefirst-ui.html
 
 Open `scopefirst-ui.html` in a browser. It is a self-contained offline document. Enter intake and scope details, edit the resulting outline, copy or download it as Markdown or HTML, and draft a change message. No inputs are sent to a server or saved automatically; a browser may retain form or download history according to its settings. Exports can contain whatever you enter—review before sharing. Clipboard access varies by browser; when unavailable, the text is selected for manual copying.
 
+## Follow up on missing details
+
+Open **Client questions** before creating a scope. The list updates as you type, even with no names or project title. Enter a budget and the budget question disappears. Leave the revision cap blank and the list asks how many rounds to include. **Copy questions** copies just the numbered questions. Your answers, names and change notes stay out of the list and the questions stay out of scope exports.
+
+The page checks ten intake topics for blanks and whole-field placeholders such as `TBD`, `TBC` and `To be agreed`. Use `N/A` for a topic that doesn't apply. The check cannot judge whether an answer is sufficient. Review the questions before sharing them.
+
 ## CLI
 
 ```sh

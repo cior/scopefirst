@@ -1,4 +1,24 @@
 export type Input = Record<string, string | undefined>;
+export function intakeQuestions(input: Input): string[] {
+  const prompts = [
+    ['goal', 'Who is this project for, and what should it help them do?'],
+    ['included', 'What work should we include in this phase?'],
+    ['deliverables', 'What files or finished work do you need at handoff?'],
+    ['excluded', 'What should we leave out of this phase?'],
+    ['stakeholders', 'Who will give feedback and approve the work?'],
+    ['assets', 'Which materials are ready, and who will supply the rest?'],
+    ['timing', 'Which deadlines or milestones should we plan around?'],
+    ['price', 'What budget range should we plan for?'],
+    ['revisions', 'How many rounds of revisions should we include?'],
+    ['assumptions', 'What dependencies or constraints could affect the work?'],
+  ] as const;
+  const placeholder = /^(?:tbd|tbc|to agree|to be (?:agreed|confirmed|decided|determined))\.?$/i;
+  return prompts.filter(([field]) => {
+    const answer = input[field]?.trim();
+    return !answer || placeholder.test(answer);
+  }).map(([, question]) => question);
+}
+
 export function clean(value: unknown, field: string, required = false): string {
   if (typeof value !== 'string') { if (value == null && !required) return ''; throw new Error(`${field} must be text`); }
   const text=value.replace(/\r\n?/g,'\n').trim();if(text.length>8000)throw new Error(`${field} is too long`);if(required&&!text)throw new Error(`${field} is required`);return text;
