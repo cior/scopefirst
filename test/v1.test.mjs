@@ -146,6 +146,70 @@ function projectFiles({window, get}) {
 
 for (const standalone of [false, true]) {
   const page = standalone ? 'offline bundle' : 'source page';
+  test(page + ' selects draft placeholders in order, preserving surrounding text', async t => {
+    const {window, get, fill} = await openUi(t, standalone);
+    for (const [key, value] of Object.entries({...sample, timing: 'TBC', price: 'Fixed fee, travel TBD'})) fill(key, value);
+    get('form').requestSubmit();
+    const draft = get('scope-output');
+    const count = () => get('placeholder-count').textContent;
+    const next = () => {
+      get('next-placeholder').click();
+      assert.equal(window.document.activeElement, draft);
+      return draft.value.slice(draft.selectionStart, draft.selectionEnd);
+    };
+    assert.equal(get('placeholder-review').hidden, false);
+    assert.equal(count(), '3 possible placeholders');
+    draft.setSelectionRange(0, 0);
+    assert.equal(next(), 'TBC');
+    const first = draft.selectionStart;
+    assert.equal(next(), 'TBC');
+    assert.ok(draft.selectionStart > first);
+    assert.equal(next(), 'TBD');
+    assert.equal(next(), 'TBC');
+    assert.equal(draft.selectionStart, first);
+
+    const phrases = ['tBd', 'To  be agreed', 'TO BE CONFIRMED', 'to be decided', 'to be determined', 'To agree'];
+    const text = '📦 **tBd**, ' + phrases.slice(1).join(', ') + '.\nTBD2 _TBC étbd TBCé to agree on dates\nto be\nconfirmed';
+    fill('scope-output', text);
+    assert.equal(count(), '6 possible placeholders');
+    draft.setSelectionRange(text.indexOf('To  be'), text.indexOf('To  be'));
+    assert.deepEqual(phrases.map(next), [...phrases.slice(1), phrases[0]]);
+    assert.equal(draft.value, text);
+    fill('scope-output', 'Travel (TBD).');
+    assert.equal(count(), '1 possible placeholder');
+    assert.equal(next(), 'TBD');
+    draft.setRangeText('included');
+    draft.dispatchEvent(new window.Event('input', {bubbles: true}));
+    assert.equal(draft.value, 'Travel (included).');
+    assert.equal(get('placeholder-review').hidden, true);
+    assert.equal(count(), '');
+  });
+
+  test(page + ' reviews only the current draft across exports and project replacement', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {save, open} = projectFiles(ui);
+    for (const [key, value] of Object.entries({...sample, change: 'TBD'})) fill(key, value);
+    get('form').requestSubmit();
+    assert.ok(get('placeholder-review').hidden);
+    const edit = 'Delivery date TBC.';
+    fill('scope-output', edit);
+    const project = await save();
+    assert.equal((await save('download')).text, edit);
+    assert.equal((await save('download-html')).text, renderHtml(edit));
+    fill('goal', 'New goal');
+    assert.ok(get('placeholder-review').hidden);
+    get('form').requestSubmit();
+    assert.equal(get('previous-output').value, edit);
+    assert.ok(get('placeholder-review').hidden);
+    await open(project.text);
+    assert.ok(get('placeholder-review').hidden);
+    get('replace-project').click();
+    assert.equal(get('placeholder-count').textContent, '1 possible placeholder');
+    assert.equal(get('placeholder-review').hidden, false);
+    assert.equal((await save()).text, project.text);
+  });
+
   test(`${page} prints only the current edited scope and leaves Markdown unchanged`, async t => {
     const ui = await openUi(t, standalone);
     const {get, fill} = ui;

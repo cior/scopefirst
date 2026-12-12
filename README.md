@@ -14,6 +14,12 @@ node dist/cli.js ui --out scopefirst-ui.html
 
 Open `scopefirst-ui.html` in a browser. It is a self-contained offline document. Enter intake and scope details, edit the resulting outline, copy or download it as Markdown or HTML, and draft a change message. No inputs are sent to a server or saved automatically; a browser may retain form or download history according to its settings. Exports can contain whatever you enter—review before sharing. Clipboard access varies by browser; when unavailable, the text is selected for manual copying.
 
+## Find placeholders before sharing
+
+If the draft says “Fixed fee, travel TBD”, choose **Select next placeholder** to highlight just “TBD” for editing. The button starts at the end of your selection and wraps to the top. The count updates as you edit and when you reopen a project. Each occurrence counts separately, so a tentative date repeated in the brief and the timing section appears twice.
+
+The check looks for whole words and phrases in the current draft, ignoring case. It flags “TBD”, “TBC”, “to be agreed”, “to be confirmed”, “to be decided” and “to be determined”. It also flags “to agree” at the end of a line, with or without a final period. Review the matches yourself. The check can miss other wording and never changes or blocks an export.
+
 ## Print or share a scope
 
 Choose **Download HTML** after reviewing the edited draft. Open the downloaded file offline and use your browser’s **Print** command for paper or **Save as PDF** where available. The document wraps long lines and keeps section headings with the text that follows where space allows.

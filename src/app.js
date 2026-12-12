@@ -39,11 +39,38 @@
   updateQuestions();
   form.addEventListener('input', () => updateQuestions());
   get('copy-questions').addEventListener('click', () => copy(get('question-output'), get('question-status')));
+  const scopeOutput = get('scope-output');
+  // Match inside sentences, but leave ordinary phrases like "to agree on dates" alone.
+  const placeholder = /(?<![\p{L}\p{M}\p{N}_])(?:tbd|tbc|to[ \t]+be[ \t]+(?:agreed|confirmed|decided|determined)|to[ \t]+agree(?=\.?[ \t]*$))(?![\p{L}\p{M}\p{N}_])/gimu;
+  function updatePlaceholders() {
+    let count = 0;
+    for (const match of scopeOutput.value.matchAll(placeholder)) count++;
+    const label = count === 1 ? '1 possible placeholder' : count + ' possible placeholders';
+    const status = get('placeholder-count');
+    get('placeholder-review').hidden = count === 0;
+    const text = count ? label : '';
+    if (status.textContent !== text) status.textContent = text;
+  }
+  get('next-placeholder').addEventListener('click', () => {
+    const from = scopeOutput.selectionEnd;
+    let target;
+    for (const match of scopeOutput.value.matchAll(placeholder)) {
+      target ??= match;
+      if (match.index >= from) {
+        target = match;
+        break;
+      }
+    }
+    if (!target) return;
+    scopeOutput.focus();
+    scopeOutput.setSelectionRange(target.index, target.index + target[0].length);
+  });
   // A reopened draft may already contain manual edits.
   let generatedDraft = null;
   function showScope(draft, {reopened = false} = {}) {
     generatedDraft = reopened ? null : draft;
-    get('scope-output').value = draft ?? '';
+    scopeOutput.value = draft ?? '';
+    updatePlaceholders();
     get('results').hidden = draft === null;
     get('empty').hidden = draft !== null;
     get('change-result').hidden = true;
@@ -62,7 +89,7 @@
     previousStatus.textContent = '';
   }
   function keepEdits(nextDraft) {
-    const current = get('scope-output').value;
+    const current = scopeOutput.value;
     if (!current.trim() || current === generatedDraft || current === nextDraft) return;
     previousOutput.value = current;
     previousStatus.textContent = '';
@@ -72,7 +99,7 @@
   get('copy-previous').addEventListener('click', () => copy(previousOutput, previousStatus));
   get('clear-previous').addEventListener('click', () => {
     clearPrevious();
-    (get('results').hidden ? form.querySelector('[type=submit]') : get('scope-output')).focus();
+    (get('results').hidden ? form.querySelector('[type=submit]') : scopeOutput).focus();
   });
   form.addEventListener('input', event => {
     if (identityFields.includes(event.target.id)) {
@@ -106,8 +133,11 @@
       status.textContent = 'Select the text and copy it with your keyboard.';
     }
   }
-  get('scope-output').addEventListener('input', () => { get('action-status').textContent = ''; });
-  get('copy-scope').addEventListener('click', () => copy(get('scope-output')));
+  scopeOutput.addEventListener('input', () => {
+    get('action-status').textContent = '';
+    updatePlaceholders();
+  });
+  get('copy-scope').addEventListener('click', () => copy(scopeOutput));
   get('copy-change').addEventListener('click', () => copy(get('change-output')));
   function download(blob, name, status = get('action-status')) {
     const url = URL.createObjectURL(blob);
@@ -121,10 +151,10 @@
     status.textContent = `Download requested for ${name}.`;
   }
   get('download').addEventListener('click', () => {
-    download(new Blob([get('scope-output').value], {type: 'text/markdown;charset=utf-8'}), 'project-scope.md');
+    download(new Blob([scopeOutput.value], {type: 'text/markdown;charset=utf-8'}), 'project-scope.md');
   });
   get('download-html').addEventListener('click', () => {
-    const html = Scopebox.renderHtml(get('scope-output').value);
+    const html = Scopebox.renderHtml(scopeOutput.value);
     download(new Blob([html], {type: 'text/html;charset=utf-8'}), 'project-scope.html');
   });
 
@@ -149,7 +179,7 @@
   }
   get('save-project').addEventListener('click', () => {
     resetProjectPrompt('');
-    const draft = get('results').hidden ? null : get('scope-output').value;
+    const draft = get('results').hidden ? null : scopeOutput.value;
     saveProject(values(), draft, 'scopefirst-project.json', status);
   });
 
