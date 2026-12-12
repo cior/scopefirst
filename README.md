@@ -42,6 +42,14 @@ You can also select **What’s included?**, **Not included** and **Assumptions**
 
 Save any work you want to keep before using **Open project…** to open the template. Confirm **Replace current work** to start with only the selected answers. All other fields are blank, including change notes. Neither scope draft carries over.
 
+## Compare a draft with a saved scope
+
+To check what changed since you sent an outline, create or reopen a scope, expand **Compare with saved Markdown** below the draft and choose the earlier `.md` export. For example, if the revision cap went from one round to two, select the removed line to see the old wording or the added line to edit the new cap. The file opens read-only and leaves **Previous scope** intact.
+
+Use a UTF-8 Markdown file up to 2 MiB from the same project. Scopefirst compares exact lines (up to 500 per draft) and treats Windows and Unix line endings alike. It cannot verify which client the file belongs to.
+
+After editing the current draft, choose **Compare again**. **Clear saved comparison** removes the reference from the page. Changing intake answers, regenerating the scope, opening another project or reloading the page also clears it. Project saves and scope exports exclude the reference and comparison.
+
 ## Reuse wording after an intake change
 
 Suppose you edited the scope to clarify a handoff and the client changes the deadline. Update **Timing** and choose **Create scope**. The new outline uses the new deadline. Open **Previous scope** to select the handoff wording and paste it into the new outline. **Copy previous scope** copies the entire earlier draft.

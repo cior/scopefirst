@@ -46,7 +46,7 @@
   <p id="previous-status" role="status"></p>
   <div id="comparison" hidden>
     <p id="comparison-status" role="status"></p>
-    <div id="changed-lines"></div>
+    <div id="changed-lines" class="changes"></div>
   </div>
 </details>
 <div id="empty" class="empty"><div class="empty-icon">✺</div><h3>Less guessing. More making.</h3><p>Your project outline and change-request message will show up here.</p></div><div id="results" hidden><p class="muted notice">Review the outline with your client. Editable project outline for discussion, not a legal contract or legal advice.</p><div class="section-label"><h3>Project scope</h3><button type="button" id="copy-scope" class="link">Copy</button></div>
@@ -55,4 +55,16 @@
   <span id="placeholder-count" role="status"></span>
   <button type="button" id="next-placeholder" class="secondary" aria-describedby="placeholder-count">Select next placeholder</button>
 </div>
+<details class="previous" id="saved-scope">
+  <summary>Compare with saved Markdown</summary>
+  <p id="saved-hint">Choose an earlier .md export from this project (UTF-8, up to 2 MiB). The file stays out of project saves and exports. Each draft can have up to 500 lines.</p>
+  <button type="button" class="secondary" id="choose-markdown" aria-describedby="saved-hint">Choose Markdown…</button>
+  <input type="file" id="markdown-file" accept=".md" hidden>
+  <button type="button" class="link" id="clear-saved" hidden>Clear saved comparison</button>
+  <p id="saved-name"></p>
+  <textarea id="saved-output" class="output" aria-label="Saved Markdown" readonly hidden></textarea>
+  <button type="button" class="secondary" id="compare-saved" hidden>Compare again</button>
+  <p id="saved-status" role="status"></p>
+  <div id="saved-lines" class="changes"></div>
+</details>
 <button type="button" id="download" class="secondary">Download Markdown ↓</button> <button type="button" id="download-html" class="secondary">Download HTML ↓</button><div class="divider"></div><div class="eyebrow section-tag">CHANGE-ORDER MESSAGE</div><h3>Need to change something?</h3><p class="muted">Draft a message before starting extra work.</p><label>Requested change<textarea id="change" rows="2" placeholder="Describe what changed"></textarea></label><label>Possible impact <span class="optional">Optional</span><textarea id="impact" rows="2" placeholder="Time, price, or details to discuss"></textarea></label><label>Proposed fee <span class="optional">Optional</span><input id="fee" placeholder="To be agreed"></label><button type="button" id="make-change" class="secondary">Draft change message ↗</button><div id="change-result" hidden><div class="section-label"><h3>Client message</h3><button type="button" id="copy-change" class="link">Copy</button></div><textarea id="change-output" class="output" aria-label="Change-request message" readonly></textarea></div><p id="action-status" role="status" aria-live="polite"></p></div></section></div><footer><span>THOUGHTFUL WORK STARTS WITH CLARITY.</span><span>No accounts. No tracking. Just a better brief.</span></footer></main></body></html>

@@ -73,6 +73,8 @@
     updatePlaceholders();
     get('results').hidden = draft === null;
     resetComparison();
+    clearSaved();
+    get('saved-scope').open = false;
     get('empty').hidden = draft !== null;
     get('change-result').hidden = true;
     get('change-output').value = '';
@@ -94,14 +96,14 @@
     compare.setAttribute('aria-expanded', 'false');
     compare.textContent = 'Compare drafts';
   }
-  function compareDrafts() {
+  function compareDrafts(reference, source, rows) {
+    rows.replaceChildren();
     const maxLines = 500;
     const lines = field => field.value ? field.value.split('\n', maxLines + 1) : [];
-    const before = lines(previousOutput);
+    const before = lines(reference);
     const after = lines(scopeOutput);
     if (before.length > maxLines || after.length > maxLines) {
-      comparisonStatus.textContent = `Compare drafts supports up to ${maxLines} lines per draft. Both drafts are unchanged.`;
-      return;
+      return `You can compare up to ${maxLines} lines per draft. Both drafts are unchanged.`;
     }
 
     // Longest common subsequence keeps insertions from shifting every later match.
@@ -117,16 +119,16 @@
     function showLine(field, line, index, start) {
       const button = document.createElement('button');
       button.type = 'button';
-      const old = field === previousOutput;
+      const old = field === reference;
       button.className = old ? 'removed' : 'added';
       const label = document.createElement('strong');
-      label.textContent = `${old ? 'Removed · previous' : 'Added · current'} line ${index + 1}`;
+      label.textContent = `${old ? 'Removed · ' + source : 'Added · current'} line ${index + 1}`;
       button.append(label, line || '(blank line)');
       button.addEventListener('click', () => {
         field.focus();
         field.setSelectionRange(start, start + line.length);
       });
-      changes.append(button);
+      rows.append(button);
     }
     let i = 0, j = 0, oldStart = 0, newStart = 0;
     while (i < before.length || j < after.length) {
@@ -134,7 +136,7 @@
         oldStart += before[i++].length + 1;
         newStart += after[j++].length + 1;
       } else if (j === after.length || (i < before.length && common[i + 1][j] >= common[i][j + 1])) {
-        showLine(previousOutput, before[i], i, oldStart);
+        showLine(reference, before[i], i, oldStart);
         oldStart += before[i++].length + 1;
         removed++;
       } else {
@@ -143,7 +145,7 @@
         added++;
       }
     }
-    comparisonStatus.textContent = removed || added
+    return removed || added
       ? `${removed} removed · ${added} added. Choose a line to select it in its draft.`
       : 'The drafts are identical.';
   }
@@ -152,7 +154,69 @@
     get('comparison').hidden = false;
     compare.setAttribute('aria-expanded', 'true');
     compare.textContent = 'Hide comparison';
-    compareDrafts();
+    comparisonStatus.textContent = compareDrafts(previousOutput, 'previous', changes);
+  });
+  const maxBytes = 2 * 1024 * 1024;
+  const markdownFile = get('markdown-file');
+  const savedOutput = get('saved-output');
+  const savedStatus = get('saved-status');
+  const savedLines = get('saved-lines');
+  const compareSaved = get('compare-saved');
+  let savedReader = null;
+  function clearSaved() {
+    savedReader?.abort();
+    savedReader = null;
+    markdownFile.value = '';
+    get('saved-name').textContent = '';
+    savedOutput.value = '';
+    savedOutput.hidden = true;
+    get('clear-saved').hidden = true;
+    compareSaved.hidden = true;
+    savedLines.replaceChildren();
+    savedStatus.textContent = '';
+  }
+  function reviewSaved() {
+    savedStatus.textContent = compareDrafts(savedOutput, 'saved', savedLines);
+    compareSaved.hidden = true;
+  }
+  compareSaved.addEventListener('click', () => {
+    reviewSaved();
+    savedOutput.focus();
+  });
+  get('clear-saved').addEventListener('click', () => {
+    clearSaved();
+    get('choose-markdown').focus();
+  });
+  get('choose-markdown').addEventListener('click', () => markdownFile.click());
+  markdownFile.addEventListener('change', () => {
+    const file = markdownFile.files[0];
+    if (!file) return;
+    clearSaved();
+    if (!/\.md$/i.test(file.name) || file.size > maxBytes) {
+      savedStatus.textContent = 'Choose a .md file of 2 MiB or less.';
+      return;
+    }
+    savedStatus.textContent = 'Reading Markdown…';
+    get('clear-saved').hidden = false;
+    const reader = new FileReader();
+    savedReader = reader;
+    reader.onerror = () => {
+      clearSaved();
+      savedStatus.textContent = 'Could not read the Markdown file. Try again.';
+    };
+    reader.onload = () => {
+      savedReader = null;
+      if (!reader.result.trim() || reader.result.includes('\0')) {
+        clearSaved();
+        savedStatus.textContent = 'Choose a nonempty Markdown file saved as UTF-8 text.';
+        return;
+      }
+      get('saved-name').textContent = file.name;
+      savedOutput.value = reader.result;
+      savedOutput.hidden = false;
+      reviewSaved();
+    };
+    reader.readAsText(file);
   });
   function clearPrevious() {
     previous.hidden = true;
@@ -209,6 +273,11 @@
   scopeOutput.addEventListener('input', () => {
     get('action-status').textContent = '';
     resetComparison();
+    if (!savedOutput.hidden && compareSaved.hidden) {
+      savedLines.replaceChildren();
+      savedStatus.textContent = 'The current draft changed. Compare again to refresh the results.';
+      compareSaved.hidden = false;
+    }
     updatePlaceholders();
   });
   get('copy-scope').addEventListener('click', () => copy(scopeOutput));
@@ -232,7 +301,6 @@
     download(new Blob([html], {type: 'text/html;charset=utf-8'}), 'project-scope.html');
   });
 
-  const maxBytes = 2 * 1024 * 1024;
   const sizeError = 'Project files must be 2 MiB or smaller.';
   const status = get('project-status');
   const picker = get('project-file');

@@ -22,12 +22,13 @@
 .previous summary{font-size:13px}
 .previous p{color:#455a4b;font-size:12px;line-height:1.5;margin:8px 0}
 .previous textarea{margin-bottom:10px}
-#previous-status:empty{display:none}
-#changed-lines{display:grid;gap:6px;max-height:18rem;overflow:auto;padding:5px}
-#changed-lines:empty{display:none}
-#changed-lines button{cursor:pointer;text-align:left;border:0;border-left:3px solid;border-radius:4px;padding:9px 12px;font:13px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
-#changed-lines strong{display:block;margin-bottom:3px;font:600 12px/1.4 system-ui,sans-serif}
-#changed-lines button:hover strong{text-decoration:underline}
-#changed-lines .removed{color:#753d26;background:#fff0e7}
-#changed-lines .added{color:#244f37;background:#e0efdf}
+#saved-name{overflow-wrap:anywhere}
+#previous-status:empty,#saved-name:empty,#saved-status:empty{display:none}
+.changes{display:grid;gap:6px;max-height:18rem;overflow:auto;padding:5px}
+.changes:empty{display:none}
+.changes button{cursor:pointer;text-align:left;border:0;border-left:3px solid;border-radius:4px;padding:9px 12px;font:13px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.changes strong{display:block;margin-bottom:3px;font:600 12px/1.4 system-ui,sans-serif}
+.changes button:hover strong{text-decoration:underline}
+.changes .removed{color:#753d26;background:#fff0e7}
+.changes .added{color:#244f37;background:#e0efdf}
 #placeholder-review{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 12px;padding:10px 12px;border-radius:8px;background:#fff4df;color:#69431e;font-size:13px}
