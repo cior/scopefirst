@@ -10,6 +10,7 @@
 #question-status:empty{display:none}
 .projects{background:#fff;border:1px solid #e5e7df;border-radius:12px;padding:10px 20px;margin-bottom:18px}
 .projects summary{font-size:13px}
+#unsaved{font-size:12px;font-weight:600;color:#884510}
 .projects p{max-width:74ch;font-size:13px;line-height:1.5;color:#455a4b;margin:8px 0 12px}
 .projects .secondary{margin:2px 4px 2px 0}
 #project-status{overflow-wrap:anywhere}

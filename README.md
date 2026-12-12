@@ -68,6 +68,14 @@ Open **Save or open a project** and choose **Save project** to download `scopefi
 
 To resume, choose **Open project…**, select the JSON file, then choose **Replace current work** or **Cancel**. Scopefirst checks the file format and the 2 MiB limit before offering to replace anything. It refreshes the client questions from your answers. Use **Draft change message** to regenerate a message from your restored notes.
 
+### Keep edits before closing the tab
+
+Look beside **Save or open a project** for an unsaved work reminder. For example, edit a draft by hand, then change the timing in the intake. The edited draft moves to **Previous scope**. Choose **Save project** for the current work and **Download previous Markdown** for the earlier wording. The separate `previous-scope.md` file contains only that earlier draft, including any private details in the text.
+
+If you opened Markdown and left all intake answers and change notes blank, **Download Markdown** is enough to keep your edits. Otherwise use **Save project**. HTML, excerpts and templates leave the reminder in place.
+
+Scopefirst asks the browser to warn you before closing or reloading with unsaved work. Browsers can skip the prompt. The reminder clears when you request the relevant downloads, so check that the files arrived before leaving. Nothing is saved automatically.
+
 ## Reuse selected answers for another project
 
 For example, to reuse your standard website deliverables and revision cap, fill in those fields under **Add more detail**. Open **Save a reusable template**, select **Deliverables** and **Revision cap**, then review the text under each checkbox. Choose **Download template** to save `scopefirst-template.json`. Your current work stays in place.
@@ -124,7 +132,7 @@ Insertion requires a unique heading in the earlier draft and room within the 100
 
 Suppose you edited the scope to clarify a handoff and the client changes the deadline. Update **Timing** and choose **Create scope**. The new outline uses the new deadline. Open **Previous scope** to select the handoff wording and paste it into the new outline. **Copy previous scope** copies the entire earlier draft.
 
-The page keeps one previous draft when you revise intake answers or regenerate a scope. It keeps edited or reopened drafts, so regenerating untouched outlines won't displace your edits. The previous draft stays in the tab and is excluded from project files, Markdown and HTML exports.
+The page keeps one previous draft when you revise intake answers or regenerate a scope. It keeps edited or reopened drafts, so regenerating untouched outlines won't displace your edits. The previous draft stays out of project files and current scope exports. Use **Download previous Markdown** to keep it separately.
 
 To spot lost wording, choose **Compare drafts** under **Previous scope** after creating the new outline. Choose a removed line to select it in the previous draft for copying, or an added line to select it in the current draft for editing. Neither action changes the text.
 

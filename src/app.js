@@ -488,7 +488,30 @@
     };
     reader.readAsArrayBuffer(file);
   });
+  const currentDraft = () => get('results').hidden ? null : scopeOutput.value;
+  let savedAnswers = values();
+  let savedDraft = null;
+  let markdownCopy = null;
+  let previousUnsaved = false;
+  function warnBeforeLeaving(event) {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+  function updateUnsaved() {
+    const draft = currentDraft();
+    const markdownOnly = draft !== null && draft === markdownCopy && fields.every(id => !get(id).value);
+    const projectUnsaved = !markdownOnly &&
+      (draft !== savedDraft || fields.some(id => get(id).value !== savedAnswers[id]));
+    const notice = get('unsaved');
+    const message = projectUnsaved && previousUnsaved ? 'Unsaved project and previous scope'
+      : projectUnsaved ? 'Unsaved project' : previousUnsaved ? 'Unsaved previous scope' : '';
+    if (notice.textContent === message) return;
+    notice.textContent = message;
+    if (message) window.addEventListener('beforeunload', warnBeforeLeaving);
+    else window.removeEventListener('beforeunload', warnBeforeLeaving);
+  }
   function clearPrevious() {
+    previousUnsaved = false;
     previous.hidden = true;
     resetComparison();
     previous.open = false;
@@ -498,19 +521,28 @@
   function keepEdits(nextDraft) {
     const current = scopeOutput.value;
     if (!current.trim() || current === generatedDraft || current === nextDraft) return;
+    previousUnsaved = current !== savedDraft && current !== markdownCopy;
     previousOutput.value = current;
     previousStatus.textContent = '';
     previous.hidden = false;
     previous.open = true;
   }
   get('copy-previous').addEventListener('click', () => copy(previousOutput, previousStatus));
+  get('download-previous').addEventListener('click', () => {
+    if (previous.hidden) return;
+    download(new Blob([previousOutput.value], {type: 'text/markdown;charset=utf-8'}), 'previous-scope.md', previousStatus);
+    previousUnsaved = false;
+    updateUnsaved();
+  });
   get('clear-previous').addEventListener('click', () => {
     clearPrevious();
+    updateUnsaved();
     (get('results').hidden ? form.querySelector('[type=submit]') : scopeOutput).focus();
   });
   form.addEventListener('input', event => {
     if (identityFields.includes(event.target.id)) {
       clearPrevious();
+      markdownCopy = null;
       resetTemplate();
     } else keepEdits(null);
     showScope(null);
@@ -521,6 +553,7 @@
       const draft = Scopebox.scope(values());
       keepEdits(draft);
       showScope(draft);
+      updateUnsaved();
       get('action-status').textContent = 'Your draft is ready to review.';
     }
     catch (error) { get('form-status').textContent = error.message; }
@@ -567,6 +600,8 @@
   }
   get('download').addEventListener('click', () => {
     download(new Blob([scopeOutput.value], {type: 'text/markdown;charset=utf-8'}), 'project-scope.md');
+    markdownCopy = scopeOutput.value;
+    updateUnsaved();
   });
   get('download-html').addEventListener('click', () => {
     const html = Scopebox.renderHtml(scopeOutput.value);
@@ -659,11 +694,18 @@
       return;
     }
     download(blob, filename, feedback);
+    return true;
   }
   get('save-project').addEventListener('click', () => {
     resetProjectPrompt('');
-    const draft = get('results').hidden ? null : scopeOutput.value;
-    saveProject(values(), draft, 'scopefirst-project.json', status);
+    const answers = values();
+    const draft = currentDraft();
+    if (saveProject(answers, draft, 'scopefirst-project.json', status)) {
+      savedAnswers = answers;
+      savedDraft = draft;
+      if (draft === previousOutput.value) previousUnsaved = false;
+      updateUnsaved();
+    }
   });
 
   const templateStatus = get('template-status');
@@ -741,7 +783,10 @@
   }
   form.addEventListener('submit', cancelPendingOpen);
   document.addEventListener('input', event => {
-    if (fields.includes(event.target.id) || event.target === scopeOutput) cancelPendingOpen();
+    if (fields.includes(event.target.id) || event.target === scopeOutput) {
+      cancelPendingOpen();
+      updateUnsaved();
+    }
   });
   get('fill-blanks').addEventListener('click', () => {
     if (!pendingFills.length) return;
@@ -752,6 +797,7 @@
     resetTemplate();
     updateOverlap();
     updateQuestions(true);
+    updateUnsaved();
     resetProjectPrompt('Blank answers filled. Review the intake and choose Create scope.');
   });
   get('open-project').addEventListener('click', () => {
@@ -794,6 +840,10 @@
     clearPrevious();
     for (const id of fields) get(id).value = pending.fields[id];
     showScope(pending.draft, {reopened: true});
+    savedAnswers = values();
+    savedDraft = currentDraft();
+    markdownCopy = null;
+    updateUnsaved();
     resetTemplate();
     updateOverlap();
     updateQuestions(true);

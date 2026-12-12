@@ -2,8 +2,8 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; img-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><title>Scopefirst — make the work clear</title><link rel="stylesheet" href="style.css"><script defer src="src/core.js"></script><script defer src="src/app.js"></script></head>
 <body><main class="shell"><header><div class="brand"><span class="brand-mark">s.</span> scopefirst <span class="beta">LOCAL PROTOTYPE</span></div><div class="offline"><span>●</span> OFFLINE BY DESIGN</div></header><section class="intro"><div class="eyebrow">CLEAR WORK. BETTER PROJECTS.</div><h1>Make room for <em>good work.</em></h1><p>A little clarity goes a long way. Turn your project details into a straightforward scope and a thoughtful change-request message.</p></section>
 <details class="projects">
-  <summary>Save or open a project</summary>
-  <p>Project files exclude the previous scope. Copy any wording you need from Previous scope first. To share just the outline, use the Markdown or HTML download.</p>
+  <summary>Save or open a project <span id="unsaved" role="status"></span></summary>
+  <p>Project files exclude the previous scope. Download it separately under Previous scope. Check that downloads finish before closing this tab.</p>
   <p id="project-privacy">The JSON file saves all intake answers, the current scope and <strong>private change notes in plain text</strong>. Store it securely like any other client document.</p>
   <button type="button" class="secondary" id="save-project" aria-describedby="project-privacy">Save project</button>
   <button type="button" class="secondary" id="open-project" aria-describedby="open-hint">Open project…</button>
@@ -51,9 +51,10 @@
 <button class="primary" type="submit">Create scope <span>↗</span></button><p id="form-status" role="status" aria-live="polite"></p><div class="privacy"><span>◈</span><div><strong>Private by design.</strong><br>Nothing is sent or saved automatically. Keep confidential client details out of shared exports.</div></div></form><section class="card result" aria-labelledby="result-title"><div class="section-top"><div><div class="eyebrow">02 / YOUR DRAFT</div><h2 id="result-title">Ready for review</h2></div><span class="star">↗</span></div>
 <details class="previous" id="previous" hidden>
   <summary>Previous scope</summary>
-  <p id="previous-hint">Compare drafts to restore selected wording. Only text you bring into the current draft goes into scope exports.</p>
+  <p id="previous-hint">Compare drafts to restore selected wording. Save project leaves out this draft. Download it separately to keep a copy.</p>
   <textarea id="previous-output" class="output" aria-label="Previous scope" aria-describedby="previous-hint" readonly></textarea>
   <button type="button" id="copy-previous" class="secondary">Copy previous scope</button>
+  <button type="button" id="download-previous" class="secondary">Download previous Markdown</button>
   <button type="button" id="compare-scopes" class="secondary" aria-expanded="false" aria-controls="comparison" hidden>Compare drafts</button>
   <button type="button" id="clear-previous" class="link">Clear previous scope</button>
   <p id="previous-status" role="status"></p>

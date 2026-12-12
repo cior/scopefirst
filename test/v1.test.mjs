@@ -271,6 +271,100 @@ async function showSections(get) {
 for (const standalone of [false, true]) {
   const page = standalone ? 'offline bundle' : 'source page';
 
+  function checkUnsaved({window, get}, expected) {
+    assert.equal(get('unsaved').textContent, expected);
+    const event = new window.Event('beforeunload', {cancelable: true});
+    window.dispatchEvent(event);
+    assert.equal(event.defaultPrevented, Boolean(expected));
+  }
+
+  test(page + ' tracks project changes through edits, exports, undo and failed saves', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {save, downloads} = projectFiles(ui);
+    checkUnsaved(ui, '');
+    fill('fee', 'Private note');
+    checkUnsaved(ui, 'Unsaved project');
+    fill('fee', '');
+    checkUnsaved(ui, '');
+    for (const [key, value] of Object.entries(sample)) fill(key, value);
+    await save();
+    checkUnsaved(ui, '');
+    get('form').requestSubmit();
+    checkUnsaved(ui, 'Unsaved project');
+    await save('download');
+    checkUnsaved(ui, 'Unsaved project');
+    await save();
+    const original = get('scope-output').value;
+    fill('scope-output', original.replace('Two rounds', 'Three rounds'));
+    get('compare-intake').click();
+    get('saved-sections').querySelector('.restore').click();
+    checkUnsaved(ui, '');
+    get('undo-restore').click();
+    checkUnsaved(ui, 'Unsaved project');
+    fill('scope-output', original);
+    checkUnsaved(ui, '');
+    fill('impact', 'é'.repeat(1024 * 1024));
+    get('save-project').click();
+    assert.equal(downloads.length, 3);
+    assert.match(get('project-status').textContent, /2 MiB/);
+    checkUnsaved(ui, 'Unsaved project');
+  });
+
+  test(page + ' protects the previous draft separately from the project download', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {save, downloads} = projectFiles(ui);
+    for (const [key, value] of Object.entries(sample)) fill(key, value);
+    get('form').requestSubmit();
+    const edited = '## Handoff\nEarlier wording 📦\n';
+    fill('scope-output', edited);
+    fill('timing', 'July');
+    checkUnsaved(ui, 'Unsaved project and previous scope');
+    get('form').requestSubmit();
+    const project = await save();
+    assert.doesNotMatch(project.text, /Earlier wording/);
+    checkUnsaved(ui, 'Unsaved previous scope');
+    const old = await save('download-previous');
+    assert.equal(old.name, 'previous-scope.md');
+    assert.equal(old.text, edited);
+    checkUnsaved(ui, '');
+    fill('scope-output', 'Another edit');
+    fill('timing', 'August');
+    checkUnsaved(ui, 'Unsaved project and previous scope');
+    get('clear-previous').click();
+    checkUnsaved(ui, 'Unsaved project');
+    get('download-previous').click();
+    assert.equal(downloads.length, 2);
+  });
+
+  test(page + ' resets the warning only on confirmed open and distinguishes Markdown from a project', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {open, save} = projectFiles(ui);
+    fill('included', 'Artwork');
+    get('reuse-included').click();
+    const template = await save('save-template');
+    checkUnsaved(ui, 'Unsaved project');
+    await open('Draft', 'scope.md');
+    get('cancel-project').click();
+    checkUnsaved(ui, 'Unsaved project');
+    await open('Draft', 'scope.md');
+    get('replace-project').click();
+    checkUnsaved(ui, '');
+    fill('scope-output', 'New wording');
+    await save('download-html');
+    checkUnsaved(ui, 'Unsaved project');
+    await save('download');
+    checkUnsaved(ui, '');
+    await open(template.text);
+    get('fill-blanks').click();
+    checkUnsaved(ui, 'Unsaved project');
+    await open(template.text);
+    get('replace-project').click();
+    checkUnsaved(ui, '');
+  });
+
   test(page + ' selects empty headings in turn and clears the warning after edits', async t => {
     const ui = await openUi(t, standalone);
     const {get, fill, window} = ui;
