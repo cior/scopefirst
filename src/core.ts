@@ -3,6 +3,7 @@ export type Input = Record<string, string | undefined>;
 export function projectSpec() {
   return {
     maxBytes: 2 * 1024 * 1024,
+    maxSections: 100,
     fields: ['client', 'provider', 'project', 'goal', 'included', 'deliverables', 'excluded', 'timing',
       'price', 'assumptions', 'stakeholders', 'assets', 'revisions', 'change', 'impact', 'fee'],
     identityFields: ['client', 'provider', 'project'],
@@ -92,6 +93,7 @@ export function sectionHeading(line: string) {
 
 // Keep headings distinct by position so the offline picker can show repeated titles.
 export function draftSections(draft: string) {
+  const {maxSections} = projectSpec();
   const lines = draft.split(/\r\n?|\n/);
   const sections: {title: string, line: number, text: string}[] = [];
   const readFence = createFenceReader();
@@ -114,7 +116,7 @@ export function draftSections(draft: string) {
     finish(i);
     const title = heading[2]?.trim();
     if (heading[1] !== '##' || !title) continue;
-    if (sections.length === 100) throw new Error('Choose from a draft with up to 100 sections.');
+    if (sections.length === maxSections) throw new Error(`Choose from a draft with up to ${maxSections} sections.`);
     current = {title, start: i};
   }
   if (openingLine) throw new Error(`Close the code block that starts on line ${openingLine} before selecting sections.`);

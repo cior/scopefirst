@@ -32,6 +32,9 @@
 .section-changes ul{list-style:none;margin:0;padding:0;max-height:14rem;overflow:auto}
 .section-changes li{padding:6px 4px;border-top:1px solid #e5e2d9}
 .section-changes button{margin:4px 8px 4px 0}
+.section-changes details:not([open])>summary:before{content:'+ '}
+.section-changes label{contain:inline-size}
+.section-changes select{display:block;width:100%;margin-top:6px;padding:8px;border:1px solid #bacfbe;border-radius:6px;background:white;color:#244f37;font:13px system-ui,sans-serif}
 #saved-name,#project-status{overflow-wrap:anywhere}
 #previous-status:empty,#saved-name:empty,#saved-status:empty{display:none}
 .changes{display:grid;gap:6px;max-height:18rem;overflow:auto;padding:5px}

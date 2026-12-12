@@ -257,11 +257,14 @@ function chooseMarkdown({window, get}, text, name = 'earlier.md') {
   }
 }
 
-async function showSections(get) {
-  const panel = get('excerpt');
+async function expandDetails(panel) {
   const ready = new Promise(resolve => panel.addEventListener('toggle', resolve, {once: true}));
   panel.open = true;
   await ready;
+}
+
+async function showSections(get) {
+  await expandDetails(get('excerpt'));
   return [...get('excerpt-options').querySelectorAll('input')];
 }
 
@@ -675,6 +678,89 @@ for (const standalone of [false, true]) {
     assert.equal(draft.value, current);
     assert.equal(draft.value.slice(draft.selectionStart, draft.selectionEnd), revised);
     assert.ok(get('placeholder-review').hidden);
+  });
+
+  test(page + ' inserts a removed saved section before a chosen heading and undoes the exact edit', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {save, open} = projectFiles(ui);
+    const first = '# 📦 Plan\n## Phase\nOne\n~~~\n## Example\n~~~\n';
+    const second = '## Phase\nTwo\n\n## <em>Notes</em>\nDone\n';
+    const current = first + second;
+    await open(current, 'plan.md');
+    get('replace-project').click();
+    const section = '## Timing\nTBD\n### Example\n~~~\n## Phase\n~~~';
+    const saved = '# Plan\n' + section + '\n\n# Appendix\nSeparate notes';
+    await chooseMarkdown(ui, saved.replaceAll('\n', '\r\n'));
+    const panel = get('saved-sections');
+    const control = panel.querySelector('details');
+    assert.equal(control.querySelector('summary').textContent, 'Restore saved section from line 2');
+    await expandDetails(control);
+    const position = control.querySelector('select');
+    assert.deepEqual([...position.options].map(o => o.textContent), ['End of current draft',
+      'Before line 2 · Phase', 'Before line 7 · Phase', 'Before line 10 · <em>Notes</em>']);
+    assert.equal(position.querySelector('em'), null);
+    position.selectedIndex = 2;
+    const draft = get('scope-output');
+    assert.equal(draft.value, current);
+    const insert = control.querySelector('button');
+    insert.click();
+    const expected = first + '\n' + section + '\n\n' + second;
+    assert.equal(draft.value, expected);
+    assert.equal(window.document.activeElement, draft);
+    assert.equal(draft.value.slice(draft.selectionStart, draft.selectionEnd), section);
+    assert.equal(get('saved-output').value, saved);
+    assert.ok(!get('placeholder-review').hidden && !get('compare-saved').hidden);
+    assert.equal((await save('download')).text, expected);
+    assert.equal(JSON.parse((await save()).text).draft, expected);
+    get('compare-saved').click();
+    assert.doesNotMatch(panel.textContent, /Removed · Timing/);
+    get('undo-restore').click();
+    insert.click();
+    assert.equal(draft.value, current);
+    assert.equal(draft.selectionStart, first.length);
+    assert.ok(get('placeholder-review').hidden);
+  });
+
+  test(page + ' appends a removed previous section to long or empty drafts without extra gaps', async t => {
+    const {get, fill} = await openUi(t, standalone);
+    for (const [id, value] of Object.entries(sample)) fill(id, value);
+    get('form').requestSubmit();
+    const section = '## Revisions\nTwo rounds';
+    fill('scope-output', section);
+    get('form').requestSubmit();
+    const long = 'Text\n'.repeat(501);
+    for (const [draft, expected] of [
+      [long, long + '\n' + section + '\n'], ['Notes', 'Notes\n\n' + section],
+      ['Notes\n\n', 'Notes\n\n' + section + '\n'], ['Notes\n \n', 'Notes\n \n' + section + '\n'], ['', section],
+    ]) {
+      fill('scope-output', draft);
+      get('compare-scopes').click();
+      const control = get('previous-sections').querySelector('details');
+      await expandDetails(control);
+      control.querySelector('button').click();
+      assert.equal(get('scope-output').value, expected);
+      assert.equal(get('previous-output').value, section);
+      assert.ok(get('comparison').hidden);
+      get('undo-restore').click();
+      assert.equal(get('scope-output').value, draft);
+    }
+  });
+
+  test(page + ' skips ambiguous removals and prevents exceeding the section limit', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {open} = projectFiles(ui);
+    await open('## Work\nSite', 'plan.md');
+    get('replace-project').click();
+    const panel = get('saved-sections');
+    await chooseMarkdown(ui, '## Fee\nFirst\n## FEE\nSecond');
+    assert.match(panel.textContent, /Repeated heading/);
+    assert.equal(panel.querySelector('details'), null);
+    fill('scope-output', '## Work\nSite\n'.repeat(100));
+    await chooseMarkdown(ui, '## Fee\nFixed');
+    assert.match(panel.textContent, /already has 100 sections/);
+    assert.equal(panel.querySelector('details'), null);
   });
 
   test(page + ' restores a previous section past 500 lines and expires undo on the next edit', async t => {

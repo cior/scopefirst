@@ -100,7 +100,15 @@ The summary uses the [section picker’s boundaries](#share-selected-sections) a
 
 Suppose you moved **Timing** above **Deliverables** and now want the earlier schedule back. Under **Edited · Timing**, select each version to check the wording, then choose **Replace current section**. The earlier heading and everything under it, including subsections and fenced examples, replace the current section in place. **Timing** stays above **Deliverables**. Blank lines between sections stay as they are in the current draft.
 
-This works for saved Markdown and the previous draft, even beyond 500 lines. The button appears only for an edited heading that occurs once in each draft. For missing or repeated headings, select the text and copy it manually. Use **Undo restore** before your next draft edit to reverse the replacement.
+This works for saved Markdown and the previous draft, even beyond 500 lines. The button appears only for an edited heading that occurs once in each draft. Use **Undo restore** before your next draft edit to reverse the replacement.
+
+### Bring back a deleted section
+
+If you deleted **Revision cap** while reorganizing a scope, find **Removed · Revision cap** in the section summary. Select the earlier section to check its wording. Expand **Restore saved section** or **Restore previous section**, choose where it belongs, then choose **Insert section**.
+
+You can append the section to the draft or insert it before any named `##` heading. Line numbers distinguish headings with the same title. The editor selects the inserted text for review. **Undo restore** removes it and any added spacing until your next edit.
+
+Insertion requires a unique heading in the earlier draft and room within the 100-section limit. For a repeated source heading, select the version you want by line number and copy it manually.
 
 ## Reuse wording after an intake change
 

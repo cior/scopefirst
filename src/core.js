@@ -3,6 +3,7 @@
 function projectSpec() {
     return {
         maxBytes: 2 * 1024 * 1024,
+        maxSections: 100,
         fields: ['client', 'provider', 'project', 'goal', 'included', 'deliverables', 'excluded', 'timing',
             'price', 'assumptions', 'stakeholders', 'assets', 'revisions', 'change', 'impact', 'fee'],
         identityFields: ['client', 'provider', 'project'],
@@ -101,6 +102,7 @@ function sectionHeading(line) {
 }
 // Keep headings distinct by position so the offline picker can show repeated titles.
 function draftSections(draft) {
+    const { maxSections } = projectSpec();
     const lines = draft.split(/\r\n?|\n/);
     const sections = [];
     const readFence = createFenceReader();
@@ -130,8 +132,8 @@ function draftSections(draft) {
         const title = heading[2]?.trim();
         if (heading[1] !== '##' || !title)
             continue;
-        if (sections.length === 100)
-            throw new Error('Choose from a draft with up to 100 sections.');
+        if (sections.length === maxSections)
+            throw new Error(`Choose from a draft with up to ${maxSections} sections.`);
         current = { title, start: i };
     }
     if (openingLine)

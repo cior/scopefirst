@@ -1,7 +1,7 @@
 (() => {
   const form = document.getElementById('form');
   const get = id => document.getElementById(id);
-  const {maxBytes, fields, identityFields} = Scopebox.projectSpec();
+  const {maxBytes, maxSections, fields, identityFields} = Scopebox.projectSpec();
   const values = () => Object.fromEntries(fields.map(id => [id, get(id).value]));
   function updateOverlap() {
     const match = Scopebox.firstScopeOverlap(values());
@@ -127,9 +127,9 @@
     scopeOutput.focus();
     scopeOutput.setSelectionRange(start, end);
   }
-  function restoreDraft(text, start, originalLength, restoredLength) {
+  function restoreDraft(text, start, originalLength, restoredLength, selectionStart = start) {
     const undo = {text: scopeOutput.value, start, end: start + originalLength};
-    editDraft(text, start, start + restoredLength);
+    editDraft(text, selectionStart, selectionStart + restoredLength);
     beforeRestore = undo;
     get('undo-restore').hidden = false;
     get('restore-status').textContent = 'Draft updated. Undo is available until the next draft edit.';
@@ -177,6 +177,7 @@
     const panel = get(source + '-sections');
     panel.replaceChildren();
     const groups = new Map();
+    let destinations;
     for (const [side, field] of [['before', reference], ['after', scopeOutput]]) {
       let sections;
       try {
@@ -186,6 +187,7 @@
         panel.textContent = `Cannot compare sections. Check the ${name} draft. ${error.message}`;
         return;
       }
+      if (side === 'after') destinations = sections;
       for (const section of sections) {
         const key = section.title.toLowerCase();
         if (!groups.has(key)) groups.set(key, {before: [], after: []});
@@ -226,6 +228,47 @@
       });
       return button;
     }
+    function insertSection(section, next) {
+      const text = scopeOutput.value;
+      const start = next ? sectionStart(text, next) : text.length;
+      let before = text.slice(0, start);
+      // Keep existing whitespace and add only the missing line breaks.
+      if (before && !before.endsWith('\n')) before += '\n';
+      if (before && !/(?:^|\n)[ \t]*\n$/.test(before)) before += '\n';
+      const after = next ? '\n\n' + text.slice(start) : text.endsWith('\n') ? '\n' : '';
+      restoreDraft(before + section.text + after, start, 0, section.text.length, before.length);
+    }
+    function insertControl(earlier) {
+      if (destinations.length === maxSections) {
+        return `The current draft already has ${maxSections} sections. Remove one before inserting another.`;
+      }
+      const control = document.createElement('details');
+      const summary = document.createElement('summary');
+      summary.textContent = `Restore ${source} section from line ${earlier.line}`;
+      control.append(summary);
+      // Build the destination list only for a section the reviewer wants to restore.
+      control.addEventListener('toggle', () => {
+        if (!control.open || control.childElementCount > 1) return;
+        const label = document.createElement('label');
+        const position = document.createElement('select');
+        position.add(new Option('End of current draft'));
+        for (const {line, title} of destinations) {
+          const name = title.length > 80 ? title.slice(0, 80) + '…' : title;
+          position.add(new Option(`Before line ${line} · ${name}`));
+        }
+        label.append('Insert at', position);
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'secondary restore';
+        button.textContent = 'Insert section';
+        button.addEventListener('click', () => {
+          if (!button.isConnected) return;
+          insertSection(earlier, destinations[position.selectedIndex - 1]);
+        });
+        control.append(label, button);
+      });
+      return control;
+    }
     const list = document.createElement('ul');
     for (const {before, after} of groups.values()) {
       let label;
@@ -241,6 +284,7 @@
       for (const section of before) item.append(selectButton(reference, source, section));
       for (const section of after) item.append(selectButton(scopeOutput, 'current', section));
       if (before.length === 1 && after.length === 1) item.append(restoreButton(before[0], after[0]));
+      if (before.length === 1 && !after.length) item.append(insertControl(before[0]));
       list.append(item);
     }
     const hint = document.createElement('p');
