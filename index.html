@@ -6,10 +6,15 @@
   <p>Project files exclude the previous scope. Copy any wording you need from Previous scope first. To share just the outline, use the Markdown or HTML download.</p>
   <p id="project-privacy">The JSON file saves all intake answers, the current scope and <strong>private change notes in plain text</strong>. Store it securely like any other client document.</p>
   <button type="button" class="secondary" id="save-project" aria-describedby="project-privacy">Save project</button>
-  <button type="button" class="secondary" id="open-project">Open project…</button>
-  <input type="file" id="project-file" accept=".json,application/json" hidden>
+  <button type="button" class="secondary" id="open-project" aria-describedby="open-hint">Open project…</button>
+  <input type="file" id="project-file" accept=".json,application/json,.md,text/markdown" hidden>
+  <p id="open-hint">Open a saved project or template (.json), or edit an existing scope (.md) with a blank intake. Choose a UTF-8 file up to 2 MiB.</p>
   <p id="project-status" role="status"></p>
   <div id="project-confirm" hidden>
+    <div id="markdown-preview" hidden>
+      <label>Markdown preview<textarea class="output" id="incoming-draft" readonly></textarea></label>
+      <p>Check the client and wording. Only this text will open. Intake answers and change notes start blank.</p>
+    </div>
     <div id="template-fill" hidden>
       <strong>Use this template in the current project</strong>
       <p id="fill-summary"></p>
@@ -58,7 +63,8 @@
   </div>
 </details>
 <div id="empty" class="empty"><div class="empty-icon">✺</div><h3>Less guessing. More making.</h3><p>Your project outline and change-request message will show up here.</p></div><div id="results" hidden><p class="muted notice">Review the outline with your client. Editable project outline for discussion, not a legal contract or legal advice.</p><div class="section-label"><h3>Project scope</h3><button type="button" id="copy-scope" class="link">Copy</button></div>
-<textarea id="scope-output" class="output" aria-label="Project scope" aria-describedby="draft-overlap-message placeholder-count"></textarea>
+<p id="draft-only" class="muted" hidden>Edit the scope here. Intake answers are blank. Download your edits before entering client, studio or project names, which clear the draft.</p>
+<textarea id="scope-output" class="output" aria-label="Project scope" aria-describedby="draft-overlap-message placeholder-count preset-count"></textarea>
 <div id="restore-feedback">
   <span id="restore-status" role="status"></span>
   <button type="button" id="undo-restore" class="secondary" hidden>Undo restore</button>
@@ -72,6 +78,10 @@
 <div id="placeholder-review" hidden>
   <span id="placeholder-count" role="status"></span>
   <button type="button" id="next-placeholder" class="secondary" aria-describedby="placeholder-count">Select next placeholder</button>
+</div>
+<div id="preset-review" hidden>
+  <span id="preset-count" role="status"></span>
+  <button type="button" id="next-preset" class="secondary" aria-describedby="preset-count">Select next preset prompt</button>
 </div>
 <details class="previous" id="saved-scope">
   <summary>Compare with saved Markdown</summary>

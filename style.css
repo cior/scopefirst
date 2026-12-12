@@ -25,7 +25,7 @@
 .previous summary{font-size:13px}
 .previous p{color:#455a4b;font-size:12px;line-height:1.5;margin:8px 0}
 .previous textarea{margin-bottom:10px}
-#saved-name{overflow-wrap:anywhere}
+#saved-name,#project-status{overflow-wrap:anywhere}
 #previous-status:empty,#saved-name:empty,#saved-status:empty{display:none}
 .changes{display:grid;gap:6px;max-height:18rem;overflow:auto;padding:5px}
 .changes:empty{display:none}
@@ -38,4 +38,4 @@
 .changes .restore:hover{background:#e0efdf}
 #restore-feedback{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;color:#345a40}
 #restore-status:not(:empty){margin:8px 0;flex:1 1 14em}
-#placeholder-review{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 12px;padding:10px 12px;border-radius:8px;background:#fff4df;color:#69431e;font-size:13px}
+#placeholder-review,#preset-review{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 12px;padding:10px 12px;border-radius:8px;background:#fff4df;color:#69431e;font-size:13px}

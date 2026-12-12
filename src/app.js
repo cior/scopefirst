@@ -61,29 +61,38 @@
   }
   get('select-source').addEventListener('click', () => selectDraftItem('source'));
   get('select-exclusion').addEventListener('click', () => selectDraftItem('excluded'));
-  function updatePlaceholders() {
-    let count = 0;
-    for (const match of Scopebox.draftPlaceholders(scopeOutput.value)) count++;
-    const label = count === 1 ? '1 possible placeholder' : count + ' possible placeholders';
-    const status = get('placeholder-count');
-    get('placeholder-review').hidden = count === 0;
-    const text = count ? label : '';
-    if (status.textContent !== text) status.textContent = text;
-  }
-  get('next-placeholder').addEventListener('click', () => {
-    const from = scopeOutput.selectionEnd;
-    let target;
-    for (const match of Scopebox.draftPlaceholders(scopeOutput.value)) {
-      target ??= match;
-      if (match.index >= from) {
-        target = match;
-        break;
-      }
+  const presetPattern = new RegExp(Scopebox.presetPattern, 'g');
+  const matches = {
+    placeholder: Scopebox.draftPlaceholders,
+    preset: text => text.matchAll(presetPattern),
+  };
+  function updatePrompts() {
+    for (const [kind, find] of Object.entries(matches)) {
+      let count = 0;
+      for (const match of find(scopeOutput.value)) count++;
+      const label = kind === 'preset' ? 'unedited preset prompt' : 'possible placeholder';
+      const status = get(kind + '-count');
+      get(kind + '-review').hidden = count === 0;
+      const text = count ? count + ' ' + label + (count === 1 ? '' : 's') : '';
+      if (status.textContent !== text) status.textContent = text;
     }
-    if (!target) return;
-    scopeOutput.focus();
-    scopeOutput.setSelectionRange(target.index, target.index + target[0].length);
-  });
+  }
+  for (const [kind, find] of Object.entries(matches)) {
+    get('next-' + kind).addEventListener('click', () => {
+      const from = scopeOutput.selectionEnd;
+      let target;
+      for (const match of find(scopeOutput.value)) {
+        target ??= match;
+        if (match.index >= from) {
+          target = match;
+          break;
+        }
+      }
+      if (!target) return;
+      scopeOutput.focus();
+      scopeOutput.setSelectionRange(target.index, target.index + target[0].length);
+    });
+  }
   // A reopened draft may already contain manual edits.
   let generatedDraft = null;
   let beforeRestore = null;
@@ -109,7 +118,10 @@
     generatedDraft = reopened ? null : draft;
     scopeOutput.value = draft ?? '';
     updateDraftOverlap();
-    updatePlaceholders();
+    updatePrompts();
+    const draftOnly = draft !== null && !fields.some(id => form.contains(get(id)) && get(id).value);
+    get('draft-only').hidden = !draftOnly;
+    scopeOutput.setAttribute('aria-describedby', 'draft-overlap-message placeholder-count preset-count' + (draftOnly ? ' draft-only' : ''));
     get('results').hidden = draft === null;
     resetComparison();
     clearSaved();
@@ -348,7 +360,7 @@
       compareSaved.hidden = false;
     }
     updateDraftOverlap();
-    updatePlaceholders();
+    updatePrompts();
   });
   get('copy-scope').addEventListener('click', () => copy(scopeOutput));
   get('copy-change').addEventListener('click', () => copy(get('change-output')));
@@ -374,10 +386,16 @@
   const sizeError = 'Project files must be 2 MiB or smaller.';
   const status = get('project-status');
   const picker = get('project-file');
+  let projectReader = null;
   let pending = null;
   let pendingFills = [];
   function resetProjectPrompt(message) {
+    projectReader?.abort();
+    projectReader = null;
+    get('open-project').disabled = false;
     pending = null;
+    get('incoming-draft').value = '';
+    get('markdown-preview').hidden = true;
     pendingFills = [];
     get('project-confirm').hidden = true;
     get('template-fill').hidden = true;
@@ -471,7 +489,7 @@
     get('template-fill').hidden = false;
   }
   function cancelPendingOpen() {
-    if (pending) resetProjectPrompt('Your work changed. Open the file again to review it.');
+    if (pending || projectReader) resetProjectPrompt('Your work changed. Open the file again to review it.');
   }
   form.addEventListener('submit', cancelPendingOpen);
   document.addEventListener('input', event => {
@@ -496,22 +514,42 @@
     const file = picker.files[0];
     picker.value = '';
     if (!file) return;
-    if (file.size > maxBytes) return resetProjectPrompt(sizeError);
-    resetProjectPrompt('Reading project…');
+    const markdown = /\.md$/i.test(file.name);
+    if (file.size > maxBytes) return resetProjectPrompt('Choose a file of 2 MiB or less.');
+    resetProjectPrompt(markdown ? 'Reading Markdown…' : 'Reading project…');
     get('open-project').disabled = true;
     const reader = new FileReader();
-    reader.onloadend = () => {
+    projectReader = reader;
+    reader.onerror = () => resetProjectPrompt('Could not read this file. Try opening it again.');
+    reader.onload = () => {
+      projectReader = null;
       get('open-project').disabled = false;
-      if (reader.error) return resetProjectPrompt('Could not read this file. Try opening it again.');
-      const data = Scopebox.parseProject(reader.result);
-      if (!data) return resetProjectPrompt('Choose a valid Scopefirst v1 project file. Your work is unchanged.');
-      pending = data;
-      const title = data.fields.project.trim() || 'Untitled project';
-      status.textContent = `Ready to open “${title}”.`;
-      previewTemplate(data);
+      let text;
+      try {
+        text = new TextDecoder('utf-8', {fatal: true}).decode(reader.result);
+      } catch {
+        return resetProjectPrompt('Choose a UTF-8 text file. Your work is unchanged.');
+      }
+      if (markdown) {
+        // A renamed project could put private notes directly into a shareable draft.
+        if (!text.trim() || text.includes('\0') || /^\s*(?:\{\s*"|<!doctype\s+html\b|<html\b)/i.test(text)) {
+          return resetProjectPrompt('Choose a nonempty Markdown scope. Your work is unchanged.');
+        }
+        const draft = text.replace(/\r\n?/g, '\n');
+        pending = {fields: Object.fromEntries(fields.map(id => [id, ''])), draft};
+        get('incoming-draft').value = draft;
+        get('markdown-preview').hidden = false;
+        status.textContent = `Ready to edit “${file.name}”.`;
+      } else {
+        pending = Scopebox.parseProject(text);
+        if (!pending) return resetProjectPrompt('Choose a valid Scopefirst v1 project file. Your work is unchanged.');
+        const title = pending.fields.project.trim() || 'Untitled project';
+        status.textContent = `Ready to open “${title}”.`;
+        previewTemplate(pending);
+      }
       get('project-confirm').hidden = false;
     };
-    reader.readAsText(file);
+    reader.readAsArrayBuffer(file);
   });
   get('cancel-project').addEventListener('click', () => resetProjectPrompt('Your work is unchanged.'));
   get('replace-project').addEventListener('click', () => {
@@ -522,6 +560,11 @@
     resetTemplate();
     updateOverlap();
     updateQuestions(true);
-    resetProjectPrompt('Project opened. Review all details before sharing.');
+    const markdown = !get('markdown-preview').hidden;
+    resetProjectPrompt(markdown ? 'Markdown opened with a blank intake.' : 'Project opened. Review all details before sharing.');
+    if (markdown) {
+      scopeOutput.focus();
+      scopeOutput.setSelectionRange(0, 0);
+    }
   });
 })();

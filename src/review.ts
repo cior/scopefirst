@@ -37,6 +37,7 @@ export function outlinePrompts(preset: string) {
 const prompts = [...Object.values(presets), common]
   .flatMap(group => Object.values(group))
   .flatMap(prompt => [prompt, inline(prompt)]);
+export const presetPattern = new RegExp(prompts.map(text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'));
 
 type Finding =
   | {kind: 'placeholder', line: number, count: number}
@@ -55,7 +56,7 @@ export function reviewDraft(draft: string): Finding[] {
     let count = 0;
     for (const match of draftPlaceholders(text)) count++;
     if (count) findings.push({kind: 'placeholder', line, count});
-    if (text.includes('[') && prompts.some(prompt => text.includes(prompt))) {
+    if (presetPattern.test(text)) {
       findings.push({kind: 'preset', line});
     }
     if (next && next.excluded.number === line) {

@@ -14,6 +14,14 @@ node dist/cli.js ui --out scopefirst-ui.html
 
 Open `scopefirst-ui.html` in a browser. It is a self-contained offline document. Enter intake and scope details, edit the resulting outline, copy or download it as Markdown or HTML, and draft a change message. No inputs are sent to a server or saved automatically; a browser may retain form or download history according to its settings. Exports can contain whatever you enter—review before sharing. Clipboard access varies by browser; when unavailable, the text is selected for manual copying.
 
+## Edit a Markdown scope without retyping the intake
+
+Open **Save or open a project**, choose **Open project…** and select a UTF-8 `.md` file up to 2 MiB. Check the preview, then choose **Replace current work**. This clears both drafts, intake answers and change notes. **Cancel** keeps your work. To compare an earlier file while keeping the current project, use **Compare with saved Markdown** instead.
+
+Edit the text under **Project scope**. If you started with a CLI outline, choose **Select next preset prompt** to jump to each unchanged prompt, such as `[Agree revision cap]`. The count updates as you edit. The check recognizes the original wording with or without Markdown escapes and can miss partially edited prompts.
+
+Use **Download Markdown** to keep the edited scope. Line endings are normalized to LF. The page does not reconstruct intake answers from Markdown. Save edits before filling in the intake because entering client, studio or project names clears the draft. To resume with intake answers and notes, use a saved JSON project.
+
 ## Find placeholders before sharing
 
 If the draft says “Fixed fee, travel TBD”, choose **Select next placeholder** to highlight just “TBD” for editing. The button starts at the end of your selection and wraps to the top. The count updates as you edit and when you reopen a project. Each occurrence counts separately, so a tentative date repeated in the brief and the timing section appears twice.

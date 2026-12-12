@@ -122,6 +122,7 @@ async function openUi(t, standalone) {
   const dom = new JSDOM(page, {runScripts: 'dangerously'});
   t.after(() => dom.window.close());
   const {window} = dom;
+  window.TextDecoder ??= TextDecoder; // jsdom does not provide the browser decoder.
   if (!standalone) {
     for (const file of ['src/core.js', 'src/app.js']) window.eval(fs.readFileSync(file, 'utf8'));
   }
@@ -153,10 +154,10 @@ function projectFiles({window, get}) {
     });
     return {text, name, type: blob.type};
   }
-  async function open(text) {
+  async function open(text, name = 'project.json') {
     get('open-project').click();
     const picker = get('project-file');
-    const file = new window.File([text], 'project.json', {type: 'application/json'});
+    const file = new window.File([text], name);
     Object.defineProperty(picker, 'files', {value: [file], configurable: true});
     const button = get('open-project');
     const ready = new Promise(resolve => {
@@ -204,6 +205,111 @@ function chooseMarkdown({window, get}, text, name = 'earlier.md') {
 
 for (const standalone of [false, true]) {
   const page = standalone ? 'offline bundle' : 'source page';
+  test(page + ' previews Markdown, then opens only the draft with a fresh intake', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {save, open} = projectFiles(ui);
+    for (const [id, value] of Object.entries(sample)) fill(id, value);
+    get('form').requestSubmit();
+    fill('scope-output', 'Earlier edits');
+    get('form').requestSubmit();
+    get('make-change').click();
+    await chooseMarkdown(ui, 'Earlier reference');
+    const original = get('scope-output').value;
+    const draft = '# 📦\n<em>Timing TBD</em>\n## Included work\n- Logo\n## Not included\n- Logo\n';
+    await open('\uFEFF' + draft.replaceAll('\n', '\r\n'), '<b>Draft</b>.MD');
+    assert.ok(!get('project-confirm').hidden && !get('markdown-preview').hidden);
+    assert.ok(get('incoming-draft').readOnly && get('template-fill').hidden);
+    assert.equal(get('incoming-draft').value, draft);
+    assert.equal(get('project-status').querySelector('b'), null);
+    assert.equal(get('scope-output').value, original);
+    get('cancel-project').click();
+    assert.equal(get('incoming-draft').value, '');
+    assert.equal(get('previous-output').value, 'Earlier edits');
+    assert.equal(get('saved-output').value, 'Earlier reference');
+    assert.equal(get('change').value, sample.change);
+
+    await open(draft, 'scope.md');
+    get('replace-project').click();
+    assert.equal(window.document.activeElement, get('scope-output'));
+    assert.equal(get('scope-output').value, draft);
+    assert.equal(get('incoming-draft').value, '');
+    assert.ok(!get('results').hidden && !get('draft-only').hidden);
+    assert.ok(!get('draft-overlap').hidden && !get('placeholder-review').hidden);
+    assert.equal(get('question-count').textContent, '10 open');
+    for (const id of ['previous-output', 'saved-output', 'change-output']) assert.equal(get(id).value, '');
+    const edited = draft.replace('TBD', 'May');
+    fill('scope-output', edited);
+    assert.equal((await save('download')).text, edited);
+    const html = (await save('download-html')).text;
+    assert.match(html, /&lt;em&gt;Timing May&lt;\/em&gt;/);
+    assert.doesNotMatch(html, /Acme|Add ordering|Earlier/);
+    const file = await save();
+    assert.ok(Object.values(JSON.parse(file.text).fields).every(value => value === ''));
+    fill('client', 'Different project');
+    assert.ok(get('results').hidden);
+    await open(file.text);
+    get('replace-project').click();
+    assert.equal(get('scope-output').value, edited);
+    assert.ok(!get('draft-only').hidden);
+  });
+
+  test(page + ' rejects invalid Markdown and cancels pending imports on edits', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {save, open} = projectFiles(ui);
+    fill('change', 'Keep this private');
+    const project = await save();
+    for (const text of [project.text, '  ', 'a\0b', '<!doctype html><html>', '<html lang="en">',
+      new Uint8Array([0xc3, 0x28]), 'é'.repeat(1024 * 1024 + 1)]) {
+      await open(text, 'wrong.md');
+      assert.ok(get('project-confirm').hidden && get('markdown-preview').hidden);
+      assert.equal(get('incoming-draft').value, '');
+      assert.doesNotMatch(get('project-status').textContent, /Keep this private/);
+      assert.equal(get('change').value, 'Keep this private');
+    }
+    const reading = open('Draft in progress', 'scope.md');
+    fill('goal', 'First edit');
+    await reading;
+    assert.ok(get('project-confirm').hidden);
+    await open('Preview', 'scope.md');
+    fill('goal', 'Second edit');
+    assert.ok(get('project-confirm').hidden);
+    get('replace-project').click();
+    assert.equal(get('goal').value, 'Second edit');
+    assert.equal(get('incoming-draft').value, '');
+  });
+
+  test(page + ' selects intact outline prompts with or without Markdown escapes', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {open} = projectFiles(ui);
+    const draft = get('scope-output');
+    const next = () => {
+      get('next-preset').click();
+      return draft.value.slice(draft.selectionStart, draft.selectionEnd);
+    };
+    for (const preset of ['website', 'webapp', 'retainer', 'audit']) {
+      const outline = run('outline', '--preset', preset, '--client', 'Example', '--agency', 'Studio');
+      assert.equal(outline.status, 0);
+      await open(outline.stdout, 'outline.md');
+      get('replace-project').click();
+      assert.equal(get('preset-count').textContent, '6 unedited preset prompts');
+      const prompts = outline.stdout.match(/\\\[.+?\\\]/g);
+      for (const prompt of prompts) assert.equal(next(), prompt);
+      assert.equal(next(), prompts[0]);
+    }
+    fill('scope-output', '📦 [List assumptions] [List exclusions] TBD');
+    draft.setSelectionRange(0, 0);
+    assert.equal(next(), '[List assumptions]');
+    assert.equal(next(), '[List exclusions]');
+    assert.equal(get('placeholder-count').textContent, '1 possible placeholder');
+    fill('scope-output', '[List exclusions]');
+    assert.equal(get('preset-count').textContent, '1 unedited preset prompt');
+    fill('scope-output', '[List actual exclusions]');
+    assert.ok(get('preset-review').hidden);
+  });
+
   test(page + ' compares saved Markdown without replacing either draft or exporting the file', async t => {
     const ui = await openUi(t, standalone);
     const {get, fill, window} = ui;
