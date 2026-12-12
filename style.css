@@ -14,8 +14,11 @@
 .projects .secondary{margin:2px 4px 2px 0}
 #project-status{overflow-wrap:anywhere}
 #project-status:empty{display:none}
-#template-options label{display:flex;align-items:center;gap:8px;font-size:13px;margin:10px 0}
-#template-options input{width:auto;margin:0;accent-color:#294c3d}
+#template-options label,#excerpt-options label{display:flex;align-items:center;gap:8px;font-size:13px;margin:10px 0;overflow-wrap:anywhere}
+#template-options input,#excerpt-options input{width:auto;margin:0;accent-color:#294c3d}
+#excerpt-options{max-height:16rem;overflow:auto;padding:0 6px}
+#excerpt-result button,#download,#download-html{margin:4px 2px 0 0}
+#excerpt-status:empty{display:none}
 #template-options pre,#fill-preview pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:12em;overflow:auto;background:#f4f7f0;margin:0 0 12px 20px;padding:10px;border-radius:6px;font:13px/1.5 ui-monospace,monospace}
 #template-fill{margin:12px 0;padding:12px;border:1px solid #dce6db;border-radius:8px;font-size:13px}
 #fill-preview strong{display:block;margin-bottom:6px}

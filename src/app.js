@@ -41,6 +41,7 @@
   get('copy-questions').addEventListener('click', () => copy(get('question-output'), get('question-status')));
   const scopeOutput = get('scope-output');
   function updateDraftReview() {
+    clearExcerpt();
     updateDraftOverlap();
     updateTiming();
     updatePrompts();
@@ -397,6 +398,76 @@
   get('download-html').addEventListener('click', () => {
     const html = Scopebox.renderHtml(scopeOutput.value);
     download(new Blob([html], {type: 'text/html;charset=utf-8'}), 'project-scope.html');
+  });
+
+  const excerpt = get('excerpt');
+  const options = get('excerpt-options');
+  const preview = get('excerpt-output');
+  const excerptStatus = get('excerpt-status');
+  function clearExcerpt() {
+    if (!excerpt.open && !options.childElementCount) return;
+    excerpt.open = false;
+    options.replaceChildren();
+    get('excerpt-count').textContent = '';
+    get('excerpt-result').hidden = true;
+    preview.value = '';
+    excerptStatus.textContent = '';
+  }
+  excerpt.addEventListener('toggle', () => {
+    if (!excerpt.open || options.childElementCount) return;
+    const count = get('excerpt-count');
+    const lines = scopeOutput.value.split('\n');
+    const sections = [];
+    // Identify repeated headings by position. A new document title ends the last section.
+    for (let i = 0; i < lines.length; i++) {
+      const heading = /^ {0,3}(#{1,2})(?:[ \t]+([\s\S]*))?$/.exec(lines[i]);
+      if (!heading) continue;
+      const last = sections.at(-1);
+      if (last && last.end === lines.length) last.end = i;
+      const title = heading[2]?.trim();
+      if (heading[1] !== '##' || !title) continue;
+      if (sections.length === 100) {
+        count.textContent = 'Choose from a draft with up to 100 sections.';
+        return;
+      }
+      sections.push({title, start: i, end: lines.length});
+    }
+    if (!sections.length) {
+      count.textContent = 'Add a heading such as “## Deliverables” on its own line to select a section.';
+      return;
+    }
+    function updatePreview() {
+      const selected = sections.filter(section => section.box.checked);
+      preview.value = selected.map(({start, end}) => {
+        while (end > start + 1 && !lines[end - 1].trim()) end--;
+        return lines.slice(start, end).join('\n');
+      }).join('\n\n');
+      count.textContent = selected.length + ' of ' + sections.length + ' selected';
+      get('excerpt-result').hidden = !selected.length;
+      excerptStatus.textContent = '';
+    }
+    for (const section of sections) {
+      const label = document.createElement('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      section.box = box;
+      box.addEventListener('change', updatePreview);
+      label.append(box, section.title + ' · line ' + (section.start + 1));
+      options.append(label);
+    }
+    updatePreview();
+  });
+  get('copy-excerpt').addEventListener('click', () => {
+    if (preview.value) copy(preview, excerptStatus);
+  });
+  get('excerpt-md').addEventListener('click', () => {
+    if (!preview.value) return;
+    download(new Blob([preview.value], {type: 'text/markdown;charset=utf-8'}), 'scope-selection.md', excerptStatus);
+  });
+  get('excerpt-html').addEventListener('click', () => {
+    if (!preview.value) return;
+    const html = Scopebox.renderHtml(preview.value);
+    download(new Blob([html], {type: 'text/html;charset=utf-8'}), 'scope-selection.html', excerptStatus);
   });
 
   const sizeError = 'Project files must be 2 MiB or smaller.';

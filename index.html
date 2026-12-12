@@ -101,4 +101,18 @@
   <p id="saved-status" role="status"></p>
   <div id="saved-lines" class="changes"></div>
 </details>
+<details class="previous" id="excerpt">
+  <summary>Share selected sections</summary>
+  <p id="excerpt-hint">Choose sections from this draft. Each starts at a ## heading and ends before the next # or ## heading. Check the preview for names, prices and other private details before sharing.</p>
+  <div id="excerpt-options" role="group" aria-label="Sections to include" aria-describedby="excerpt-hint"></div>
+  <p id="excerpt-count" role="status"></p>
+  <div id="excerpt-result" hidden>
+    <label>Selected Markdown<textarea class="output" id="excerpt-output" readonly></textarea></label>
+    <button type="button" class="secondary" id="copy-excerpt">Copy selection</button>
+    <button type="button" class="secondary" id="excerpt-md">Save selection as Markdown</button>
+    <button type="button" class="secondary" id="excerpt-html">Save selection as HTML</button>
+    <p id="excerpt-status" role="status"></p>
+  </div>
+</details>
+<h3>Download full scope</h3>
 <button type="button" id="download" class="secondary">Download Markdown ↓</button> <button type="button" id="download-html" class="secondary">Download HTML ↓</button><div class="divider"></div><div class="eyebrow section-tag">CHANGE-ORDER MESSAGE</div><h3>Need to change something?</h3><p class="muted">Draft a message before starting extra work.</p><label>Requested change<textarea id="change" rows="2" placeholder="Describe what changed"></textarea></label><label>Possible impact <span class="optional">Optional</span><textarea id="impact" rows="2" placeholder="Time, price, or details to discuss"></textarea></label><label>Proposed fee <span class="optional">Optional</span><input id="fee" placeholder="To be agreed"></label><button type="button" id="make-change" class="secondary">Draft change message ↗</button><div id="change-result" hidden><div class="section-label"><h3>Client message</h3><button type="button" id="copy-change" class="link">Copy</button></div><textarea id="change-output" class="output" aria-label="Change-request message" readonly></textarea></div><p id="action-status" role="status" aria-live="polite"></p></div></section></div><footer><span>THOUGHTFUL WORK STARTS WITH CLARITY.</span><span>No accounts. No tracking. Just a better brief.</span></footer></main></body></html>

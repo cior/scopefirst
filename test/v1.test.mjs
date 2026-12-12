@@ -231,6 +231,90 @@ function chooseMarkdown({window, get}, text, name = 'earlier.md') {
 
 for (const standalone of [false, true]) {
   const page = standalone ? 'offline bundle' : 'source page';
+  async function showSections(get) {
+    const panel = get('excerpt');
+    const ready = new Promise(resolve => panel.addEventListener('toggle', resolve, {once: true}));
+    panel.open = true;
+    await ready;
+    return [...get('excerpt-options').querySelectorAll('input')];
+  }
+
+  test(page + ' copies and exports just the selected draft sections in document order', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {save, downloads} = projectFiles(ui);
+    for (const [id, value] of Object.entries({...sample, price: 'Internal price', timing: 'Week one'})) fill(id, value);
+    get('form').requestSubmit();
+    const draft = get('scope-output').value.replace('Home page', 'Edited page');
+    fill('scope-output', draft);
+    const boxes = await showSections(get);
+    assert.ok(boxes.every(box => !box.checked));
+    assert.ok(get('excerpt-result').hidden);
+    const select = name => boxes.find(box => box.labels[0].textContent.startsWith(name)).click();
+    select('Timing');
+    select('Included work');
+    const expected = '## Included work\n\n- Edited page\n- Contact page\n\n## Timing\n\nWeek one';
+    const preview = get('excerpt-output');
+    assert.ok(preview.readOnly && !get('excerpt-result').hidden);
+    assert.equal(preview.value, expected);
+    let copied;
+    Object.defineProperty(window.navigator, 'clipboard', {value: {writeText: async text => { copied = text; }}});
+    get('copy-excerpt').click();
+    assert.equal(copied, expected);
+    const md = await save('excerpt-md');
+    assert.equal(md.name, 'scope-selection.md');
+    assert.equal(md.text, expected);
+    const html = await save('excerpt-html');
+    assert.equal(html.name, 'scope-selection.html');
+    assert.equal(html.text, renderHtml(expected));
+    assert.equal((await save('download')).text, draft);
+    assert.equal(JSON.parse((await save()).text).draft, draft);
+    select('Included work');
+    assert.equal(preview.value, '## Timing\n\nWeek one');
+    select('Timing');
+    assert.equal(preview.value, '');
+    assert.ok(get('excerpt-result').hidden);
+    const total = downloads.length;
+    get('excerpt-md').click();
+    get('excerpt-html').click();
+    assert.equal(downloads.length, total);
+  });
+
+  test(page + ' separates repeated headings, respects title boundaries and discards stale selections', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {open, save} = projectFiles(ui);
+    const draft = ['# Title', '## Work', 'Old', '## Work', 'New', '### Detail', '<em>Literal</em>',
+      '  ## Budget', 'Private', '## <b>Timing</b>', 'Friday', '# Appendix', 'Other'];
+    await open(draft.join('\r\n'), 'scope.md');
+    get('replace-project').click();
+    const boxes = await showSections(get);
+    assert.equal(boxes.length, 4);
+    assert.equal(boxes[1].labels[0].textContent, 'Work · line 4');
+    assert.equal(get('excerpt-options').querySelector('b'), null);
+    boxes[1].click();
+    boxes[3].click();
+    const preview = get('excerpt-output');
+    assert.equal(preview.value, '## Work\nNew\n### Detail\n<em>Literal</em>\n\n## <b>Timing</b>\nFriday');
+    const html = (await save('excerpt-html')).text;
+    assert.match(html, /&lt;b&gt;Timing&lt;\/b&gt;/);
+    assert.doesNotMatch(html, /Old|Private|Appendix|Other/);
+    fill('scope-output', '## Work\nDifferent');
+    assert.ok(!get('excerpt').open && get('excerpt-result').hidden);
+    assert.equal(preview.value, '');
+    const [next] = await showSections(get);
+    assert.ok(!next.checked);
+    next.click();
+    await open('No headings', 'other.md');
+    get('replace-project').click();
+    assert.equal(preview.value, '');
+    assert.equal((await showSections(get)).length, 0);
+    assert.match(get('excerpt-count').textContent, /Add a heading/);
+    fill('scope-output', '## Section\n'.repeat(101));
+    assert.equal((await showSections(get)).length, 0);
+    assert.match(get('excerpt-count').textContent, /100 sections/);
+  });
+
   test(page + ' selects differing dates in the draft without changing intake or exporting warnings', async t => {
     const ui = await openUi(t, standalone);
     const {get, fill, window} = ui;

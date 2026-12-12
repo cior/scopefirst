@@ -34,6 +34,14 @@ Enter `May 10` under **Timing** and choose **Create scope**. The date appears tw
 
 The editor and CLI compare the `- Target launch window:` entry under `## Intake brief` with the single nonblank line under `## Timing`. They ignore case and extra spaces. They skip missing values, multiple launch entries and multi-line schedules. Different wording can describe the same date, so review both lines before making changes.
 
+## Share selected sections
+
+To give a collaborator the deliverables and timing, open **Share selected sections** below the draft. Check **Deliverables** and **Timing**. Review **Selected Markdown**, then copy the selection or save it as Markdown or printable HTML. The files are named `scope-selection.md` and `scope-selection.html`. The full scope downloads and saved project still contain the complete draft.
+
+The picker starts empty and uses the current edited draft. It lists up to 100 named `##` sections with line numbers so you can distinguish repeated headings. Each selection includes its heading and everything until the next `#` or `##` heading, including any subsections. The preview keeps the sections in draft order with one blank line between them. Editing, regenerating or replacing the draft clears the selection.
+
+Review the preview for private details even if you leave the budget and intake unchecked. The picker uses simple heading lines with up to three leading spaces. It can split on heading lines inside code blocks and miss other heading styles. It does no automatic redaction.
+
 ## Print or share a scope
 
 Choose **Download HTML** after reviewing the edited draft. Open the downloaded file offline and use your browser’s **Print** command for paper or **Save as PDF** where available. The document wraps long lines and keeps section headings with the text that follows where space allows.
