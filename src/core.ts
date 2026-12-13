@@ -259,7 +259,7 @@ export function* draftOverlaps(draft: string) {
   }
 }
 
-export function intakeQuestions(input: Input): string[] {
+export function openIntakeTopics(input: Input) {
   const prompts = [
     ['goal', 'Who is this project for, and what should it help them do?'],
     ['included', 'What work should we include in this phase?'],
@@ -275,7 +275,11 @@ export function intakeQuestions(input: Input): string[] {
   return prompts.filter(([field]) => {
     const answer = input[field]?.trim();
     return !answer || isPlaceholder(answer);
-  }).map(([, question]) => question);
+  });
+}
+
+export function intakeQuestions(input: Input): string[] {
+  return openIntakeTopics(input).map(([, question]) => question);
 }
 
 export function clean(value: unknown, field: string, required = false): string {

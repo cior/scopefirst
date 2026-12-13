@@ -206,6 +206,23 @@ By default, the list includes all open questions. Once you customize it, answere
 
 ## CLI
 
+### Draft client questions from a saved intake
+
+Save a project in the offline page, even before creating a scope. Run the first command to preview every open question. Use the second to prepare a shorter list for the person supplying project materials.
+
+```sh
+node dist/cli.js questions --project scopefirst-project.json
+node dist/cli.js questions --project scopefirst-project.json --topic assets --topic timing --out follow-up.txt
+```
+
+If the deadline is set but materials are still undecided, the second command writes just one question.
+
+> 1. Which materials are ready, and who will supply the rest?
+
+Repeat `--topic` to choose from `goal`, `included`, `deliverables`, `excluded`, `stakeholders`, `assets`, `timing`, `price`, `revisions` and `assumptions`. Questions follow intake order. The command uses the same [blank and placeholder checks](#follow-up-on-missing-details) as the offline page. It reads saved answers only. Draft edits and checkbox selections have no effect. Names, answers and private change notes stay out of the list.
+
+By default you get numbered text. With no matching questions, the command prints a notice to standard error and creates no text file. Use `--format json` for a `questions` array of `topic` and `question` pairs, empty when nothing matches. Both cases exit with code 0. Invalid input, repeated topics and attempts to overwrite a file exit with code 2. Nothing is sent.
+
 ### Compare two scopes by section
 
 To check what changed since you sent a scope, compare the earlier Markdown with your latest saved project. You can also use two Markdown files or two projects.

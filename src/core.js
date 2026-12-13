@@ -291,7 +291,7 @@ function* draftOverlaps(draft) {
             yield { label, source, excluded: line };
     }
 }
-function intakeQuestions(input) {
+function openIntakeTopics(input) {
     const prompts = [
         ['goal', 'Who is this project for, and what should it help them do?'],
         ['included', 'What work should we include in this phase?'],
@@ -307,7 +307,10 @@ function intakeQuestions(input) {
     return prompts.filter(([field]) => {
         const answer = input[field]?.trim();
         return !answer || isPlaceholder(answer);
-    }).map(([, question]) => question);
+    });
+}
+function intakeQuestions(input) {
+    return openIntakeTopics(input).map(([, question]) => question);
 }
 function clean(value, field, required = false) {
     if (typeof value !== 'string') {

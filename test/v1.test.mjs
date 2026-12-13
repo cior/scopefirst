@@ -2260,6 +2260,87 @@ test('project field rules match the offline form', async t => {
   }
 });
 
+test('CLI questions matches the offline list before a draft exists and filters in intake order', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-questions-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const ui = await openUi(t, true);
+  const {save} = projectFiles(ui);
+  const input = path.join(temp, 'project.json');
+  const output = path.join(temp, 'questions.txt');
+  const fields = {...intake, client: 'Synthetic client', change: 'Internal note', assets: '  ',
+    price: 'TBC.', timing: 'To be confirmed', revisions: 'N/A', assumptions: 'Copy TBD'};
+  for (const [id, value] of Object.entries(fields)) ui.fill(id, value);
+  const {text} = await save();
+  assert.equal(JSON.parse(text).draft, null);
+  fs.writeFileSync(input, text);
+  const args = ['questions', '--project', input];
+  const all = run(...args);
+  assert.equal(all.status, 0, all.stderr);
+  assert.equal(all.stdout, ui.get('question-output').value + '\n');
+  assert.match(all.stdout, /3\. What budget/);
+  const selected = [...args, '--topic', 'TIMING', '--topic', 'revisions', '--topic', ' assets '];
+  const expected = [
+    {topic: 'assets', question: 'Which materials are ready, and who will supply the rest?'},
+    {topic: 'timing', question: 'Which deadlines or milestones should we plan around?'},
+  ];
+  const result = run(...selected, '--format', 'json');
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {questions: expected});
+  const write = run(...selected, '--out', output);
+  assert.equal(write.status, 0, write.stderr);
+  assert.equal(run(...args, '--out', output).status, 2);
+  assert.equal(fs.readFileSync(output, 'utf8'), `1. ${expected[0].question}\n2. ${expected[1].question}\n`);
+  assert.equal(fs.readFileSync(input, 'utf8'), text);
+});
+
+test('CLI questions ignores draft wording and handles answered selections without a client-facing message', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-answered-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const ui = await openUi(t, true);
+  for (const [id, value] of Object.entries({...sample, ...intake, price: 'TBD'})) ui.fill(id, value);
+  ui.get('form').requestSubmit();
+  ui.fill('scope-output', '## Budget or price\nInternal estimate\n## Timing\nTBD');
+  const input = path.join(temp, 'project.json');
+  const output = path.join(temp, 'empty.txt');
+  fs.writeFileSync(input, (await projectFiles(ui).save()).text);
+  const args = ['questions', '--project', input];
+  assert.equal(run(...args).stdout, '1. What budget range should we plan for?\n');
+  const answered = [...args, '--topic', 'timing'];
+  const result = run(...answered, '--out', output);
+  assert.equal(result.status, 0);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, /No open questions/);
+  assert.equal(fs.existsSync(output), false);
+  assert.deepEqual(JSON.parse(run(...answered, '--format', 'json').stdout), {questions: []});
+});
+
+test('CLI questions rejects invalid topics, options and projects before writing anything', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-topics-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const input = path.join(temp, 'project.json');
+  const output = path.join(temp, 'questions.txt');
+  fs.writeFileSync(input, (await projectFiles(await openUi(t, true)).save()).text);
+  const args = ['questions', '--project', input, '--out', output];
+  for (const extra of [
+    ['--topic', 'assets', '--topic', 'Internal note'], ['--topic', 'fee'],
+    ['--topic', 'price', '--topic', ' PRICE '], ['--topic'], ['--format', 'html'],
+    ['--project', input], ['--markdown', input],
+  ]) {
+    const result = run(...args, ...extra);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.doesNotMatch(result.stderr, /Internal note/);
+    assert.equal(fs.existsSync(output), false);
+  }
+  assert.match(run('questions').stderr, /--project is required/);
+  fs.writeFileSync(input, '{"draft":"Internal note"}');
+  const invalid = run(...args);
+  assert.equal(invalid.status, 2);
+  assert.match(invalid.stderr, /valid Scopefirst/);
+  assert.doesNotMatch(invalid.stderr, /Internal note/);
+  assert.equal(fs.existsSync(output), false);
+});
+
 test('CLI excerpt matches the offline selection for Markdown and saved projects', async t => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-excerpt-'));
   t.after(() => fs.rmSync(temp, {recursive: true, force: true}));

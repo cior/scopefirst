@@ -1,9 +1,19 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
-import {scope, changeMessage, checklist, parseProject, projectSpec, draftSections, sectionChanges, renderHtml} from './core.js';
+import {scope, changeMessage, checklist, openIntakeTopics, parseProject, projectSpec, draftSections, sectionChanges, renderHtml} from './core.js';
 import {outlinePrompts, reviewDraft, reviewText} from './review.js';
 import {buildUi} from './ui.js';
-const help=`scopefirst ui --out scopefirst-ui.html\nscopefirst export --project FILE [--format md|html] [--out FILE]\nscopefirst excerpt (--markdown FILE | --project FILE) (--section TITLE | --section-at LINE TITLE) ... [--format md|html] [--out FILE]\nscopefirst compare (--before-markdown FILE | --before-project FILE) (--after-markdown FILE | --after-project FILE) [--format text|json]\nscopefirst review (--markdown FILE | --project FILE) [--require-section TITLE ...] [--format text|json]\nscopefirst outline --preset website|webapp|retainer|audit --client NAME --agency NAME [--out FILE]\nscopefirst change --client NAME --agency NAME --item TEXT --impact TEXT [--fee TEXT]\nscopefirst checklist`;
+const topicNames: string[] = openIntakeTopics({}).map(([topic]) => topic);
+const help = `scopefirst ui --out scopefirst-ui.html
+scopefirst questions --project FILE [--topic NAME ...] [--format text|json] [--out FILE]
+  Topics: ${topicNames.join(', ')}
+scopefirst export --project FILE [--format md|html] [--out FILE]
+scopefirst excerpt (--markdown FILE | --project FILE) (--section TITLE | --section-at LINE TITLE) ... [--format md|html] [--out FILE]
+scopefirst compare (--before-markdown FILE | --before-project FILE) (--after-markdown FILE | --after-project FILE) [--format text|json]
+scopefirst review (--markdown FILE | --project FILE) [--require-section TITLE ...] [--format text|json]
+scopefirst outline --preset website|webapp|retainer|audit --client NAME --agency NAME [--out FILE]
+scopefirst change --client NAME --agency NAME --item TEXT --impact TEXT [--fee TEXT]
+scopefirst checklist`;
 
 function readText(file: string, kind: 'Project' | 'Markdown'): string {
   const {maxBytes} = projectSpec();
@@ -24,9 +34,14 @@ function readMarkdown(file: string, projectOption: string): string {
   return text;
 }
 
-function readDraft(file: string): string {
+function readProject(file: string) {
   const project = parseProject(readText(file, 'Project'));
   if (!project) throw new Error('Choose a valid Scopefirst v1 project file');
+  return project;
+}
+
+function readDraft(file: string): string {
+  const project = readProject(file);
   if (!project.draft?.trim()) throw new Error('No saved scope. Create a scope and save the project first.');
   return project.draft;
 }
@@ -80,8 +95,20 @@ function excerpt(draft: string, titles: ReadonlyMap<string, number>, atLines: Re
 
 try {
  const [command,...args]=process.argv.slice(2);if(!command||command==='--help'){console.log(help);}else{
- const allowed:Record<string,string[]>={ui:['out'],compare:['before-markdown','before-project','after-markdown','after-project','format'],review:['markdown','project','require-section','format'],export:['project','format','out'],excerpt:['markdown','project','section','section-at','format','out'],outline:['preset','client','agency','out'],change:['client','agency','item','impact','fee'],checklist:[]};if(!allowed[command])throw new Error('Unknown command');
+ const allowed: Record<string, string[]> = {
+   ui: ['out'],
+   questions: ['project', 'topic', 'format', 'out'],
+   compare: ['before-markdown', 'before-project', 'after-markdown', 'after-project', 'format'],
+   review: ['markdown', 'project', 'require-section', 'format'],
+   export: ['project', 'format', 'out'],
+   excerpt: ['markdown', 'project', 'section', 'section-at', 'format', 'out'],
+   outline: ['preset', 'client', 'agency', 'out'],
+   change: ['client', 'agency', 'item', 'impact', 'fee'],
+   checklist: [],
+ };
+ if (!Object.hasOwn(allowed, command)) throw new Error('Unknown command');
  const flags: Record<string, string> = {};
+ const topics = new Set<string>();
  const titles = new Map<string, number>();
  const atLines = new Map<number, string>();
  for (let i = 0; i < args.length; i++) {
@@ -92,7 +119,12 @@ try {
    }
    const value = args[++i];
    if (!value || value.startsWith('--')) throw new Error(`Missing value for ${arg}`);
-   if (name === 'section-at') {
+   if (name === 'topic') {
+     const topic = value.trim().toLowerCase();
+     if (!topicNames.includes(topic)) throw new Error(`Choose --topic from ${topicNames.join(', ')}`);
+     if (topics.has(topic)) throw new Error('--topic repeats an earlier selection');
+     topics.add(topic);
+   } else if (name === 'section-at') {
      const line = Number(value);
      if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(line)) throw new Error('--section-at needs a positive whole line number');
      if (atLines.has(line)) throw new Error(`--section-at repeats line ${line}`);
@@ -114,6 +146,17 @@ try {
    return flags[project] ? readDraft(req(project)) : readMarkdown(req(markdown), project);
  };
  if(command==='ui'){req('out');write(buildUi());}
+ else if (command === 'questions') {
+   const format = flags.format ?? 'text';
+   if (format !== 'text' && format !== 'json') throw new Error('Use --format text or json');
+   const {fields} = readProject(req('project'));
+   const questions = openIntakeTopics(fields)
+     .filter(([topic]) => !topics.size || topics.has(topic))
+     .map(([topic, question]) => ({topic, question}));
+   if (format === 'json') write(JSON.stringify({questions}) + '\n');
+   else if (!questions.length) console.error('No open questions for these topics.');
+   else write(questions.map(({question}, i) => `${i + 1}. ${question}\n`).join(''));
+ }
  else if (command === 'export' || command === 'excerpt') {
    const format = flags.format ?? 'md';
    if (format !== 'md' && format !== 'html') throw new Error('Use --format md or html');
