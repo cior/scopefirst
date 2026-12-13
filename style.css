@@ -43,6 +43,8 @@
 #saved-name,#project-status{overflow-wrap:anywhere}
 #previous-status:empty,#saved-name:empty,#saved-status:empty{display:none}
 .changes{display:grid;gap:6px;max-height:18rem;overflow:auto;padding:5px}
+.section-changes .changes{max-height:none;overflow:visible;grid-template-columns:minmax(0,1fr)}
+.section-changes .changes button{margin:0}
 .changes:empty{display:none}
 .changes button{cursor:pointer;text-align:left;border:0;border-left:3px solid;border-radius:4px;padding:9px 12px;font:13px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 .changes strong{display:block;margin-bottom:3px;font:600 12px/1.4 system-ui,sans-serif}

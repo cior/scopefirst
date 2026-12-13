@@ -138,7 +138,13 @@ Suppose you moved **Deliverables** to the top, edited **Timing** and deleted **R
 
 The summary matches named `##` headings regardless of order, case or surrounding spaces. It compares the full text including the heading, ignoring blank lines at the end. A renamed section appears as removed and added. For repeated titles, review each occurrence by line number. Text outside named sections appears only in the line comparison.
 
-The summary uses the [section picker’s boundaries](#share-selected-sections) and supports up to 100 named sections per draft, even beyond the 500-line limit for comparing and restoring individual lines. An unclosed code block prevents the section summary. You can still compare lines within the line limit.
+The summary uses the [section picker’s boundaries](#share-selected-sections) and supports up to 100 named sections per draft, even beyond the 500-line limit for comparing entire drafts line by line. An unclosed code block prevents the section summary. You can still compare lines within the line limit.
+
+### Restore one edit inside a moved section
+
+Suppose you moved **Timing**, changed the kickoff date and updated the delivery date. To recover just the kickoff date, open **Compare lines in this section** under **Edited · Timing**. Choose a changed line to select it in the full draft. Use the button below its group to [restore that change](#restore-one-change-and-keep-the-rest). If both dates are in one group of consecutive edits, copy just the line you need.
+
+Line numbers refer to the full drafts. The section stays in its current position. Each version of the section can have up to 500 lines including the heading, even in a longer draft. This works with the intake, a saved scope or the previous draft when the heading appears once in each.
 
 ### Restore a section after moving it
 

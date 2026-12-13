@@ -850,6 +850,10 @@ for (const standalone of [false, true]) {
     const panel = get('saved-sections');
     const restore = panel.querySelector('.restore');
     assert.match(restore.textContent, /with intake section/);
+    const lines = restore.parentElement.querySelector('details');
+    await expandDetails(lines);
+    assert.match(lines.textContent, /Removed · intake line/);
+    assert.doesNotMatch(lines.textContent, /Private change fee|Internal estimate/);
     restore.click();
     const restored = '## Revision cap\n\nTwo rounds\n\n## Timing\nFriday';
     assert.equal((await save('download')).text, restored);
@@ -1069,6 +1073,100 @@ for (const standalone of [false, true]) {
     assert.match(get('saved-status').textContent, /removed/);
     get('clear-saved').click();
     assert.equal(panel.textContent, '');
+  });
+
+  test(page + ' restores one change in a moved section beyond the whole-draft line limit', async t => {
+    const ui = await openUi(t, standalone);
+    const {get} = ui;
+    const {open, save} = projectFiles(ui);
+    const prefix = '# 📦 Plan\n' + 'Intro\n'.repeat(500);
+    const work = '## Work\nGuide';
+    const current = prefix + '## Timing\nJune\nReview\nJuly\n \n\n' + work + '\n';
+    const saved = work + '\n\n## Timing\n<em>May</em>\nReview\nAugust';
+    await open(current, 'plan.md');
+    get('replace-project').click();
+    await chooseSaved(ui, saved.replaceAll('\n', '\r\n'));
+    assert.match(get('saved-status').textContent, /500 lines/);
+    assert.equal(get('saved-lines').childElementCount, 0);
+    const control = get('saved-sections').querySelector('details');
+    assert.doesNotMatch(control.textContent, /May/);
+    await expandDetails(control);
+    assert.equal(control.querySelector('em'), null);
+    assert.doesNotMatch(control.textContent, /Guide|Intro|Review/);
+    const draft = get('scope-output');
+    const selected = field => field.value.slice(field.selectionStart, field.selectionEnd);
+    control.querySelector('.removed').click();
+    assert.equal(selected(get('saved-output')), '<em>May</em>');
+    control.querySelector('.added').click();
+    assert.equal(selected(draft), 'June');
+    const actions = control.querySelectorAll('.restore');
+    assert.deepEqual([...actions].map(button => button.textContent), [
+      'Replace current line 503 with saved line 5', 'Replace current line 505 with saved line 7',
+    ]);
+    assert.equal((await save('download')).text, current);
+    actions[0].click();
+    const expected = current.replace('June', '<em>May</em>');
+    assert.equal(draft.value, expected);
+    assert.equal(selected(draft), '<em>May</em>');
+    assert.equal(get('saved-output').value, saved);
+    assert.ok(!control.isConnected && !get('compare-saved').hidden);
+    actions[1].click();
+    assert.equal((await save('download')).text, expected);
+    get('undo-restore').click();
+    assert.equal(draft.value, current);
+    assert.equal(selected(draft), 'June');
+  });
+
+  test(page + ' inserts and removes section endings without consuming adjacent whitespace', async t => {
+    const {get, fill} = await openUi(t, standalone);
+    for (const [id, value] of Object.entries(sample)) fill(id, value);
+    get('form').requestSubmit();
+    fill('scope-output', '## Work\nGuide\n\n## Timing\nFriday');
+    get('form').requestSubmit();
+    const draft = get('scope-output');
+    fill('scope-output', '# Plan\n## Timing\nFriday\nMonday\n \n## Work\n\n# Notes');
+    async function change(label) {
+      get('compare-scopes').click();
+      for (const control of get('previous-sections').querySelectorAll('details')) {
+        await expandDetails(control);
+        const button = control.querySelector('.restore');
+        if (button.textContent === label) return button.click();
+      }
+      assert.fail(label);
+    }
+    await change('Insert previous line 2 at line 7');
+    assert.equal(draft.value, '# Plan\n## Timing\nFriday\nMonday\n \n## Work\nGuide\n\n# Notes');
+    assert.equal(draft.value.slice(draft.selectionStart, draft.selectionEnd), 'Guide');
+    await change('Remove current line 4');
+    assert.equal(draft.value, '# Plan\n## Timing\nFriday\n \n## Work\nGuide\n\n# Notes');
+    assert.equal(draft.selectionStart, draft.value.indexOf('Friday') + 'Friday'.length);
+    get('undo-restore').click();
+    assert.equal(draft.value.slice(draft.selectionStart, draft.selectionEnd), 'Monday');
+  });
+
+  test(page + ' counts the heading toward the line limit on either side of a section', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {open} = projectFiles(ui);
+    const limit = '## Work\n' + 'Item\n'.repeat(498) + 'Last';
+    await open(limit, 'work.md');
+    get('replace-project').click();
+    for (const [before, after] of [[limit + '\nExtra', limit], [limit, limit + '\nExtra']]) {
+      fill('scope-output', after);
+      await chooseSaved(ui, before);
+      const panel = get('saved-sections');
+      const control = panel.querySelector('details');
+      await expandDetails(control);
+      assert.match(control.textContent, /500 lines/);
+      assert.equal(control.querySelector('button'), null);
+      assert.ok(panel.querySelector('.restore'));
+    }
+    fill('scope-output', limit + ' changed');
+    get('compare-saved').click();
+    const control = get('saved-sections').querySelector('details');
+    await expandDetails(control);
+    control.querySelector('.restore').click();
+    assert.equal(get('scope-output').value, limit);
   });
 
   test(page + ' restores a moved section in place, leaving adjacent edits and spacing intact', async t => {

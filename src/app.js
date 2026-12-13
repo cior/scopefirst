@@ -430,6 +430,21 @@
       });
       return button;
     }
+    function sectionLines(earlier, current) {
+      const control = document.createElement('details');
+      const summary = document.createElement('summary');
+      summary.textContent = 'Compare lines in this section';
+      control.append(summary);
+      control.addEventListener('toggle', () => {
+        if (!control.open || !control.isConnected || control.childElementCount > 1) return;
+        const status = document.createElement('p');
+        const rows = document.createElement('div');
+        rows.className = 'changes';
+        status.textContent = compareLines(reference, source, rows, earlier, current);
+        control.append(status, rows);
+      });
+      return control;
+    }
     function insertSection(section, next) {
       const text = scopeOutput.value;
       const start = next ? sectionStart(text, next) : text.length;
@@ -478,26 +493,37 @@
       item.append(title, document.createElement('br'));
       for (const section of before) item.append(selectButton(reference, source, section));
       for (const section of after) item.append(selectButton(scopeOutput, 'current', section));
-      if (before.length === 1 && after.length === 1) item.append(restoreButton(before[0], after[0]));
+      if (kind === 'edited') {
+        item.append(restoreButton(before[0], after[0]), sectionLines(before[0], after[0]));
+      }
       if (before.length === 1 && !after.length) item.append(insertControl(before[0]));
       list.append(item);
     }
     const hint = document.createElement('p');
     hint.textContent = 'Only named ## sections are compared here. Order is ignored.'
-      + (list.childElementCount ? ' Choose a line to select the whole section.' : '');
+      + (list.childElementCount ? ' Choose a section link to select the whole section.' : '');
     panel.append(list.childElementCount ? 'Section changes' : 'No changes within named sections.', hint);
     if (list.childElementCount) panel.append(list);
   }
   function compareDrafts(reference, source, rows) {
     rows.replaceChildren();
     compareSections(reference, source);
+    return compareLines(reference, source, rows);
+  }
+  function compareLines(reference, source, rows, earlier, current) {
     const maxLines = 500;
-    const lines = field => field.value ? field.value.split('\n', maxLines + 1) : [];
-    const before = lines(reference);
-    const after = lines(scopeOutput);
+    const lines = text => text ? text.split('\n', maxLines + 1) : [];
+    const before = lines(earlier?.text ?? reference.value);
+    const after = lines(current?.text ?? scopeOutput.value);
     if (before.length > maxLines || after.length > maxLines) {
-      return `You can compare and restore individual lines in drafts of up to ${maxLines} lines each.`;
+      return current
+        ? `To compare lines, each version of this section must fit within ${maxLines} lines, including the heading.`
+        : `To compare all lines, each draft must fit within ${maxLines} lines. You can still compare lines inside shorter edited sections.`;
     }
+    // Match locally, but label lines and select text in the full drafts.
+    const oldBase = earlier ? earlier.line - 1 : 0;
+    const newBase = current ? current.line - 1 : 0;
+    const currentStart = current ? sectionStart(scopeOutput.value, current) : 0;
 
     // Longest common subsequence keeps insertions from shifting every later match.
     const common = Array.from({length: before.length + 1}, () => new Uint16Array(after.length + 1));
@@ -515,7 +541,7 @@
       const old = field === reference;
       button.className = old ? 'removed' : 'added';
       const label = document.createElement('strong');
-      label.textContent = `${old ? 'Removed · ' + source : 'Added · current'} line ${index + 1}`;
+      label.textContent = `${old ? 'Removed · ' + source : 'Added · current'} line ${(old ? oldBase : newBase) + index + 1}`;
       button.append(label, line || '(blank line)');
       button.addEventListener('click', () => {
         field.focus();
@@ -530,20 +556,26 @@
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'restore';
-      const original = `${source} ${range(oldFrom, oldTo)}`;
-      const current = `current ${range(newFrom, newTo)}`;
-      if (oldFrom === oldTo) button.textContent = `Remove ${current}`;
-      else if (newFrom === newTo) button.textContent = `Insert ${original} at line ${newFrom + 1}`;
-      else button.textContent = `Replace ${current} with ${original}`;
+      const original = `${source} ${range(oldBase + oldFrom, oldBase + oldTo)}`;
+      const target = `current ${range(newBase + newFrom, newBase + newTo)}`;
+      if (oldFrom === oldTo) button.textContent = `Remove ${target}`;
+      else if (newFrom === newTo) button.textContent = `Insert ${original} at line ${newBase + newFrom + 1}`;
+      else button.textContent = `Replace ${target} with ${original}`;
       button.addEventListener('click', () => {
         if (!button.isConnected) return;
         const restored = before.slice(oldFrom, oldTo);
-        const text = [...after.slice(0, newFrom), ...restored, ...after.slice(newTo)].join('\n');
-        restoreDraft(text, offset, after.slice(newFrom, newTo).join('\n').length, restored.join('\n').length);
+        const updated = [...after.slice(0, newFrom), ...restored, ...after.slice(newTo)].join('\n');
+        const draft = scopeOutput.value;
+        const length = current?.text.length ?? draft.length;
+        const text = draft.slice(0, currentStart) + updated + draft.slice(currentStart + length);
+        // An insertion or removal at the end has no following line inside the section.
+        restoreDraft(text, Math.min(offset, currentStart + length), after.slice(newFrom, newTo).join('\n').length,
+          restored.join('\n').length, Math.min(offset, currentStart + updated.length));
       });
       rows.append(button);
     }
-    let i = 0, j = 0, oldStart = 0, newStart = 0;
+    let i = 0, j = 0;
+    let oldStart = earlier ? sectionStart(reference.value, earlier) : 0, newStart = currentStart;
     while (i < before.length || j < after.length) {
       if (before[i] === after[j]) {
         oldStart += before[i++].length + 1;
