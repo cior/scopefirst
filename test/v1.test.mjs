@@ -1064,6 +1064,77 @@ for (const standalone of [false, true]) {
     assert.ok(!get('required-review').open);
   });
 
+  test(page + ' adds only distinct reference headings and keeps checking after the comparison closes', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {open, save} = projectFiles(ui);
+    const draft = '## Timing\nJune\n## Timing\nJuly';
+    await open(draft, 'current.md');
+    get('replace-project').click();
+    const original = (await save()).text;
+    const add = get('add-headings');
+    const titles = get('required-titles');
+    const notice = get('heading-status');
+    assert.ok(add.hidden);
+    fill('required-titles', '  timing  \nCustom\n');
+    const earlier = JSON.parse(original);
+    earlier.fields.change = '## Private note';
+    earlier.draft = '# Title\n## Timing\nMay\n## Revision cap\nOne round\n## REVISION CAP\n### Detail\n~~~\n## Example\n~~~';
+    await chooseSaved(ui, JSON.stringify(earlier), 'earlier.json');
+    assert.ok(!add.hidden);
+    add.click();
+    assert.ok(get('required-review').open);
+    assert.equal(window.document.activeElement, titles);
+    assert.equal(titles.value, '  timing  \nCustom\nRevision cap');
+    assert.match(notice.textContent, /Added 1 title/);
+    assert.equal(get('required-status').textContent, '2 missing · 1 repeated');
+    add.click();
+    assert.match(notice.textContent, /already listed/);
+    get('clear-saved').click();
+    assert.ok(add.hidden && notice.hidden);
+    assert.equal(titles.value, '  timing  \nCustom\nRevision cap');
+    assert.equal(get('scope-output').value, draft);
+    checkUnsaved(ui, '');
+    assert.equal((await save()).text, original);
+    fill('scope-output', '## Timing\nJune\n## Custom\n## Revision cap');
+    assert.equal(get('required-status').textContent, '3 of 3 present once');
+  });
+
+  test(page + ' checks deleted intake sections and rejects unusable reference lists without partial additions', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    for (const [id, value] of Object.entries(sample)) fill(id, value);
+    get('form').requestSubmit();
+    fill('scope-output', scope(sample).replace('## Revision cap', '## Terms'));
+    get('compare-intake').click();
+    const add = get('add-headings');
+    const titles = get('required-titles');
+    const notice = get('heading-status');
+    add.click();
+    assert.equal(get('required-findings').textContent, 'Missing · Revision cap');
+    get('clear-titles').click();
+    assert.ok(notice.hidden);
+    const existing = Array.from({length: 99}, (_, i) => 'Item ' + i).join('\n');
+    fill('required-titles', existing);
+    for (const [text, reason] of [
+      ['## First\n## Second', /exceeds 100/],
+      ['## First\n~~~\n## Example', /line 2/],
+      ['# Title\n### Detail', /no named/],
+      ['## First\n'.repeat(101), /100 sections/],
+    ]) {
+      await chooseSaved(ui, text);
+      add.click();
+      assert.match(notice.textContent, reason);
+      assert.equal(titles.value, existing);
+    }
+    await chooseSaved(ui, '## First\n## Item 0');
+    add.click();
+    assert.equal(titles.value, existing + '\nFirst');
+    assert.equal(get('required-status').textContent, '100 missing · 0 repeated');
+    fill('required-titles', 'First');
+    assert.ok(notice.hidden);
+  });
+
   test(page + ' keeps a heading list across regeneration and pauses on incomplete or oversized drafts', async t => {
     const {get, fill} = await openUi(t, standalone);
     for (const [id, value] of Object.entries(sample)) fill(id, value);

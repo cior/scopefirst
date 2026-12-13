@@ -67,6 +67,12 @@ The check ignores case, surrounding spaces, repeated entries in your list and he
 
 The list stays in this tab when you regenerate the draft. Choose **Clear list** to start over. Changing the client, studio or project name, replacing the project or reloading the page also clears the list. Project saves and exports leave it out.
 
+### Catch a section you already deleted
+
+Suppose the scope you sent last week had a **Revision cap** and your current draft omits it. Open **Compare with intake or a saved scope**, choose last week’s Markdown or saved project, then select **Add reference headings to required list**. The editor opens **Check required sections** and flags the missing revision cap. You can also use **Compare with intake** as the reference.
+
+The button appends each new `##` title once, in reference order. It keeps your existing list and leaves the draft untouched. Remove optional titles from the list. You can clear the comparison and keep checking as you edit. If the reference has an unfinished code block, more than 100 sections or would bring the list above 100 distinct titles, nothing is added.
+
 ## Catch a date changed in only one place
 
 Enter `May 10` under **Timing** and choose **Create scope**. The date appears twice in the draft. Edit just the **Timing** section to say `June 12`. The warning below the draft points to both lines. Choose **Select launch window** or **Select timing** to highlight the wording you want to edit. Neither button changes the draft or the intake.

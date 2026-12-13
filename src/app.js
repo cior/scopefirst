@@ -531,8 +531,7 @@
     blockPhrases.checked = false;
     get('phrase-review').open = false;
   }
-  function updateRequired(useCurrent = false) {
-    requiredFindings.replaceChildren();
+  function titleList() {
     const titles = new Map();
     for (const line of requiredTitles.value.split('\n')) {
       const title = line.trim();
@@ -540,6 +539,11 @@
       if (title && !titles.has(key)) titles.set(key, title);
       if (titles.size > maxSections) break;
     }
+    return titles;
+  }
+  function updateRequired(useCurrent = false) {
+    requiredFindings.replaceChildren();
+    const titles = titleList();
     get('use-headings').hidden = titles.size > 0;
     get('clear-titles').hidden = !titles.size;
     if (!titles.size && !useCurrent) {
@@ -595,10 +599,22 @@
       : `${titles.size} of ${titles.size} present once`;
     if (requiredStatus.textContent !== summary) requiredStatus.textContent = summary;
   }
-  requiredTitles.addEventListener('input', () => updateRequired());
-  get('use-headings').addEventListener('click', () => updateRequired(true));
+  function headingNotice(message = '') {
+    const status = get('heading-status');
+    status.hidden = !message;
+    status.textContent = message;
+  }
+  requiredTitles.addEventListener('input', () => {
+    headingNotice();
+    updateRequired();
+  });
+  get('use-headings').addEventListener('click', () => {
+    headingNotice();
+    updateRequired(true);
+  });
   get('clear-titles').addEventListener('click', () => {
     requiredTitles.value = '';
+    headingNotice();
     updateRequired();
     requiredTitles.focus();
   });
@@ -873,6 +889,36 @@
   const savedStatus = get('saved-status');
   const savedLines = get('saved-lines');
   const compareSaved = get('compare-saved');
+  const addHeadings = get('add-headings');
+  function addReferenceHeadings() {
+    let sections;
+    try {
+      sections = Scopebox.draftSections(savedOutput.value);
+    } catch (error) {
+      return 'Check the reference scope. ' + error.message;
+    }
+    if (!sections.length) return 'The reference has no named ## headings.';
+    const titles = titleList();
+    const added = [];
+    for (const {title} of sections) {
+      const key = title.toLowerCase();
+      if (titles.has(key)) continue;
+      titles.set(key, title);
+      added.push(title);
+    }
+    if (titles.size > maxSections) return `Nothing added. The combined list exceeds ${maxSections} distinct titles.`;
+    if (!added.length) return 'All reference headings are already listed.';
+    const current = requiredTitles.value;
+    requiredTitles.value = current + (current && !current.endsWith('\n') ? '\n' : '') + added.join('\n');
+    updateRequired();
+    return `Added ${added.length} ${added.length === 1 ? 'title' : 'titles'} from the reference.`;
+  }
+  addHeadings.addEventListener('click', () => {
+    if (savedOutput.hidden) return;
+    get('required-review').open = true;
+    headingNotice(addReferenceHeadings());
+    requiredTitles.focus();
+  });
   let savedReader = null;
   let referenceSource = 'saved';
   function clearSaved() {
@@ -883,6 +929,8 @@
     get('saved-name').textContent = '';
     savedOutput.value = '';
     savedOutput.hidden = true;
+    addHeadings.hidden = true;
+    headingNotice();
     get('clear-saved').hidden = true;
     compareSaved.hidden = true;
     get('saved-sections').replaceChildren();
@@ -898,6 +946,7 @@
     get('saved-name').textContent = name;
     savedOutput.value = draft;
     savedOutput.hidden = false;
+    addHeadings.hidden = false;
     get('clear-saved').hidden = false;
     reviewSaved();
   }

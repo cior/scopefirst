@@ -153,7 +153,8 @@
 <details class="previous" id="required-review">
   <summary>Check required sections <span id="required-status" role="status"></span></summary>
   <p id="required-hint">List the ## headings you want exactly once, one title per line without the hashes. This check stays in this tab and is left out of saves and exports.</p>
-  <label>Required titles<textarea id="required-titles" rows="3" placeholder="Deliverables&#10;Revision cap" aria-describedby="required-hint" autocomplete="off"></textarea></label>
+  <p id="heading-status" role="status" hidden></p>
+  <label>Required titles<textarea id="required-titles" rows="3" placeholder="Deliverables&#10;Revision cap" aria-describedby="required-hint heading-status" autocomplete="off"></textarea></label>
   <button type="button" id="use-headings" class="secondary">Use current headings</button>
   <button type="button" id="clear-titles" class="link" hidden>Clear list</button>
   <div id="required-findings" class="section-changes"></div>
@@ -167,6 +168,7 @@
   <button type="button" class="link" id="clear-saved" hidden>Clear comparison</button>
   <p id="saved-name"></p>
   <textarea id="saved-output" class="output" aria-label="Reference scope" aria-describedby="saved-name" readonly hidden></textarea>
+  <button type="button" class="secondary" id="add-headings" aria-controls="required-review" hidden>Add reference headings to required list</button>
   <button type="button" class="secondary" id="compare-saved" hidden>Compare again</button>
   <div id="saved-sections" class="section-changes" role="status"></div>
   <p id="saved-status" role="status"></p>
