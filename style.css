@@ -18,8 +18,8 @@
 .projects .secondary{margin:2px 4px 2px 0}
 #project-status{overflow-wrap:anywhere}
 #project-status:empty{display:none}
-#template-options label,#keep-options label,#excerpt-options label{display:flex;align-items:center;gap:8px;font-size:13px;margin:10px 0;overflow-wrap:anywhere}
-#template-options input,#keep-options input,#excerpt-options input{width:auto;margin:0;accent-color:#294c3d}
+#template-options label,#keep-options label,#excerpt-options label,.phrase-option{display:flex;align-items:center;gap:8px;font-size:13px;margin:10px 0;overflow-wrap:anywhere}
+#template-options input,#keep-options input,#excerpt-options input,.phrase-option input{width:auto;margin:0;accent-color:#294c3d}
 #excerpt-options{max-height:16rem;overflow:auto;padding:0 6px}
 #excerpt-result button,#download,#download-html{margin:4px 2px 0 0}
 #excerpt-status:empty{display:none}

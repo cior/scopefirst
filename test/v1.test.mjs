@@ -550,15 +550,98 @@ for (const standalone of [false, true]) {
     assert.ok(!get('phrase-review').open);
   });
 
+  test(page + ' blocks matching scope exports and checks only selected Markdown for excerpts', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {open, save, downloads} = projectFiles(ui);
+    const copied = [];
+    Object.defineProperty(window.navigator, 'clipboard', {value: {writeText: async text => copied.push(text)}});
+    const clean = '## Deliverables\nPage designs';
+    const draft = '# Outline\n\n' + clean + '\n\n## Budget\n~~~\nOld  Cafe\u0301 \\[id\\_7\\]\n~~~';
+    await open(clean, 'scope.md');
+    get('replace-project').click();
+    fill('scope-output', draft);
+    fill('phrases', 'OLD CAFÉ\nList-only label\n[id_7]');
+    get('block-phrases').click();
+    const notice = get('phrase-location');
+    for (const id of ['copy-scope', 'download', 'download-html']) {
+      get('phrase-review').open = false;
+      get(id).click();
+      assert.ok(get('phrase-review').open);
+      assert.equal(window.document.activeElement, notice);
+      assert.equal(notice.textContent, 'Sharing blocked. Draft line 8 matches list lines 1, 3.');
+    }
+    checkUnsaved(ui, 'Unsaved project');
+    const [work, budget] = await showSections(get);
+    work.click();
+    budget.click();
+    for (const id of ['copy-excerpt', 'excerpt-md', 'excerpt-html']) {
+      get(id).click();
+      assert.equal(notice.textContent, 'Sharing blocked. Selection line 6 matches list lines 1, 3.');
+    }
+    assert.deepEqual(copied, []);
+    assert.equal(downloads.length, 0);
+    assert.equal(get('scope-output').value, draft);
+    budget.click();
+    assert.equal(notice.textContent, '');
+    get('copy-excerpt').click();
+    assert.deepEqual(copied, [clean]);
+    assert.equal((await save('excerpt-md')).text, clean);
+    assert.equal((await save('excerpt-html')).text, renderHtml(clean));
+    checkUnsaved(ui, 'Unsaved project');
+    const project = (await save()).text;
+    assert.doesNotMatch(project, /List-only label|block-phrases/);
+    assert.equal(JSON.parse(project).draft, draft);
+    await open(project);
+    get('replace-project').click();
+    assert.ok(!get('block-phrases').checked);
+    assert.equal(get('phrases').value, '');
+  });
+
+  test(page + ' requires a valid list while blocking and rechecks edits before sharing', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {open, save, downloads} = projectFiles(ui);
+    await open('## Work\nPage', 'scope.md');
+    get('replace-project').click();
+    const [work] = await showSections(get);
+    work.click();
+    get('block-phrases').click();
+    get('download').click();
+    assert.match(get('phrase-location').textContent, /blocked.*at least one phrase/);
+    fill('phrases', Array.from({length: 101}, (_, i) => 'Label ' + i).join('\n'));
+    get('excerpt-html').click();
+    assert.match(get('phrase-location').textContent, /blocked.*100 distinct/);
+    fill('phrases', 'page');
+    get('copy-excerpt').click();
+    assert.equal(window.document.activeElement, get('phrase-location'));
+    assert.match(get('phrase-location').textContent, /blocked.*Selection line 2/);
+    assert.equal(downloads.length, 0);
+    const edited = '## Work\nLogo';
+    fill('scope-output', edited);
+    assert.equal((await save('download')).text, edited);
+    checkUnsaved(ui, '');
+    fill('phrases', 'Logo');
+    get('download').click();
+    assert.equal(downloads.length, 1);
+    get('clear-phrases').click();
+    assert.ok(!get('block-phrases').checked);
+    assert.equal((await save('download')).text, edited);
+  });
+
   test(page + ' resets stale phrase results and retains the list only within a project', async t => {
     const {get, fill} = await openUi(t, standalone);
     for (const [id, value] of Object.entries(sample)) fill(id, value);
     get('form').requestSubmit();
     const status = get('phrase-status');
     const list = get('phrases');
+    const block = get('block-phrases');
+    assert.ok(!block.checked);
+    block.click();
     fill('phrases', 'bakery');
     fill('goal', 'Updated goal');
     get('form').requestSubmit();
+    assert.ok(block.checked);
     assert.equal(list.value, 'bakery');
     assert.equal(status.textContent, '2 matching lines');
     get('next-phrase').click();
@@ -570,7 +653,9 @@ for (const standalone of [false, true]) {
     assert.equal(list.value, '');
     assert.equal(status.textContent, '');
     fill('phrases', 'bakery');
+    block.click();
     fill('client', 'New client');
+    assert.ok(!block.checked);
     assert.equal(list.value, '');
     assert.equal(status.textContent, '');
   });

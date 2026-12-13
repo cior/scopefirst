@@ -338,25 +338,48 @@
     return button;
   }
   const phrases = get('phrases');
+  const blockPhrases = get('block-phrases');
   const phraseStatus = get('phrase-status');
   const nextPhrase = get('next-phrase');
   const phraseLocation = get('phrase-location');
-  function* matchingLines(terms) {
+  function* matchingLines(terms, text = scopeOutput.value) {
     // Textarea values use LF. Keep original offsets even when normalization changes length.
     let number = 0;
-    for (const match of scopeOutput.value.matchAll(/([^\n]*)(?:\n|$)/g)) {
+    for (const match of text.matchAll(/([^\n]*)(?:\n|$)/g)) {
       number++;
       if (!match[1]) continue;
       const rows = Scopebox.matchingTermLines(match[1], terms);
       if (rows.length) yield {number, rows, index: match.index, end: match.index + match[1].length};
     }
   }
+  function matchLocation(source, target) {
+    const label = target.rows.length === 1 ? 'list line' : 'list lines';
+    return `${source} line ${target.number} matches ${label} ${target.rows.join(', ')}.`;
+  }
+  function canShare(field) {
+    if (!blockPhrases.checked) return true;
+    const full = field === scopeOutput;
+    let reason;
+    try {
+      const terms = Scopebox.parseAvoidTerms(phrases.value);
+      const first = matchingLines(terms, field.value).next().value;
+      if (!first) return true;
+      reason = matchLocation(full ? 'Draft' : 'Selection', first);
+    } catch (error) {
+      reason = error.message;
+    }
+    get(full ? 'action-status' : 'excerpt-status').textContent = '';
+    get('phrase-review').open = true;
+    phraseLocation.textContent = 'Sharing blocked. ' + reason;
+    phraseLocation.focus();
+    return false;
+  }
   function updatePhrases() {
     phraseLocation.textContent = '';
     nextPhrase.hidden = true;
     nextPhrase.onclick = null;
-    get('clear-phrases').hidden = !phrases.value;
-    if (!phrases.value.trim()) {
+    get('clear-phrases').hidden = !phrases.value && !blockPhrases.checked;
+    if (!phrases.value.trim() && !blockPhrases.checked) {
       phraseStatus.textContent = '';
       return;
     }
@@ -376,15 +399,16 @@
     nextPhrase.onclick = () => {
       const target = nextMatch(matchingLines(terms));
       if (!target) return;
-      const label = target.rows.length === 1 ? 'list line' : 'list lines';
-      phraseLocation.textContent = `Draft line ${target.number} matches ${label} ${target.rows.join(', ')}.`;
+      phraseLocation.textContent = matchLocation('Draft', target);
       scopeOutput.focus();
       scopeOutput.setSelectionRange(target.index, target.end);
     };
   }
   phrases.addEventListener('input', updatePhrases);
+  blockPhrases.addEventListener('change', updatePhrases);
   get('clear-phrases').addEventListener('click', () => {
     phrases.value = '';
+    blockPhrases.checked = false;
     updatePhrases();
     phrases.focus();
   });
@@ -395,6 +419,7 @@
     requiredTitles.value = '';
     get('required-review').open = false;
     phrases.value = '';
+    blockPhrases.checked = false;
     get('phrase-review').open = false;
   }
   function updateRequired(useCurrent = false) {
@@ -922,7 +947,9 @@
     }
     updateDraftReview();
   });
-  get('copy-scope').addEventListener('click', () => copy(scopeOutput));
+  get('copy-scope').addEventListener('click', () => {
+    if (canShare(scopeOutput)) copy(scopeOutput);
+  });
   get('copy-change').addEventListener('click', () => copy(get('change-output')));
   function download(blob, name, status = get('action-status')) {
     const url = URL.createObjectURL(blob);
@@ -936,11 +963,13 @@
     status.textContent = `Download requested for ${name}.`;
   }
   get('download').addEventListener('click', () => {
+    if (!canShare(scopeOutput)) return;
     download(new Blob([scopeOutput.value], {type: 'text/markdown;charset=utf-8'}), 'project-scope.md');
     markdownCopy = scopeOutput.value;
     updateUnsaved();
   });
   get('download-html').addEventListener('click', () => {
+    if (!canShare(scopeOutput)) return;
     const html = Scopebox.renderHtml(scopeOutput.value);
     download(new Blob([html], {type: 'text/html;charset=utf-8'}), 'project-scope.html');
   });
@@ -978,6 +1007,7 @@
       count.textContent = selected.length + ' of ' + sections.length + ' selected';
       get('excerpt-result').hidden = !selected.length;
       excerptStatus.textContent = '';
+      phraseLocation.textContent = '';
     }
     for (const section of sections) {
       const label = document.createElement('label');
@@ -991,14 +1021,14 @@
     updatePreview();
   });
   get('copy-excerpt').addEventListener('click', () => {
-    if (preview.value) copy(preview, excerptStatus);
+    if (preview.value && canShare(preview)) copy(preview, excerptStatus);
   });
   get('excerpt-md').addEventListener('click', () => {
-    if (!preview.value) return;
+    if (!preview.value || !canShare(preview)) return;
     download(new Blob([preview.value], {type: 'text/markdown;charset=utf-8'}), 'scope-selection.md', excerptStatus);
   });
   get('excerpt-html').addEventListener('click', () => {
-    if (!preview.value) return;
+    if (!preview.value || !canShare(preview)) return;
     const html = Scopebox.renderHtml(preview.value);
     download(new Blob([html], {type: 'text/html;charset=utf-8'}), 'scope-selection.html', excerptStatus);
   });

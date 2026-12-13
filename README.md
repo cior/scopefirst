@@ -28,7 +28,11 @@ Open **Check for old names and phrases** and enter the previous client's name, p
 
 The count updates as you edit. Selection starts after the current selection and wraps to the top. The check uses the same [matching rules as the CLI](#catch-an-old-client-name-before-sharing), including headings and fenced examples. Enter up to 100 distinct phrases. A short phrase can match inside a longer word, and a name split across lines can go undetected.
 
-**Review the draft before sharing.** Exports keep the text you wrote, including any matches. The phrase list itself stays out of saves and exports. It survives regeneration in this tab. Choose **Clear phrases** to remove it. Changing the client, studio or project name or replacing the project also clears the list.
+By default, matches are warnings. Turn on **Block sharing on a match** to stop the current scope’s copy and download buttons when a listed phrase appears. If the previous client’s name appears only in **Budget**, you can still copy or download **Deliverables** alone under **Share selected sections**.
+
+The editor checks the Markdown before copying it or creating a Markdown or HTML file. A blocked action reports the first matching line in the draft or selection and the corresponding list lines. An empty or invalid list also blocks these actions until you fix the list or turn blocking off.
+
+**Review the text before sharing.** Manual copying, previous drafts, messages, comparison summaries, templates and project saves bypass this check. Project files still contain the full draft. The list and checkbox setting stay in this tab across regeneration and are excluded from saves and exports. **Clear phrases**, changing the client, studio or project name, or replacing the project clears the list and turns blocking off.
 
 ## Find placeholders before sharing
 
