@@ -218,6 +218,12 @@ If you [check for old names](#check-a-reused-draft-for-old-names), each summary 
 
 This works with the intake, a saved scope or **Previous scope**. Each comparison starts with nothing selected. Editing the draft clears the summaries. Selections and summaries stay out of project saves and scope exports.
 
+### Share the revised wording
+
+If you moved **Timing**, changed its dates and added **Support**, check both titles in **Section changes** and choose **Preview updated sections**. The editor opens [Share selected sections](#share-selected-sections) with the full current text of those sections in draft order. Review the wording and adjust the selection before copying or downloading it.
+
+Each preview replaces any earlier selection in that panel. Changing the checked titles later leaves the preview alone until you choose **Preview updated sections** again. Removed titles appear only in the summary. Select at least one added or edited section to preview the text.
+
 ### Restore one edit inside a moved section
 
 Suppose you moved **Timing**, changed the kickoff date and updated the delivery date. To recover just the kickoff date, open **Compare lines in this section** under **Edited · Timing**. Choose a changed line to select it in the full draft. Use the button below its group to [restore that change](#restore-one-change-and-keep-the-rest). If both dates are in one group of consecutive edits, copy just the line you need.

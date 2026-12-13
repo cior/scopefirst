@@ -27,7 +27,7 @@
 #template-options pre,#keep-options pre,#fill-preview pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:12em;overflow:auto;background:#f4f7f0;margin:0 0 12px 20px;padding:10px;border-radius:6px;font:13px/1.5 ui-monospace,monospace}
 #template-fill{margin:12px 0;padding:12px;border:1px solid #dce6db;border-radius:8px;font-size:13px}
 #fill-preview strong{display:block;margin-bottom:6px}
-#save-template:disabled{color:#67746c;background:#f7f6f1;cursor:default}
+#save-template:disabled,.preview-changes:disabled{color:#67746c;background:#f7f6f1;cursor:default}
 #template-status:empty{display:none}
 .answer-names:not(:empty){margin:0 0 6px 20px}
 .answer-names .secondary{background:#fff4df;color:#69431e;border-color:#d9b891}

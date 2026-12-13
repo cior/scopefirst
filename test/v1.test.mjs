@@ -1863,6 +1863,80 @@ for (const standalone of [false, true]) {
     assert.ok(panel.querySelector('.change-summary').hidden);
   });
 
+  test(page + ' previews checked additions and edits in draft order without carrying over other sections', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {open, save, downloads} = projectFiles(ui);
+    const support = '## Support\nOne week\n### Hours\nWeekdays';
+    const timing = '## Timing\nJune';
+    const current = [support, '## Budget\nNew fee', timing, '## Work\nSame'].join('\n');
+    await open(current, 'current.md');
+    get('replace-project').click();
+    const [, budget] = await showSections(get);
+    budget.click();
+    await chooseSaved(ui, '## Timing\nMay\n## Notes\nEarlier notes\n## Budget\nOld fee\n## Work\nSame');
+    const panel = get('saved-sections');
+    const [edited, removed, , added] = panel.querySelectorAll('.change-option input');
+    const button = panel.querySelector('.preview-changes');
+    const preview = get('excerpt-output');
+    removed.click();
+    assert.ok(button.disabled);
+    button.click();
+    assert.equal(preview.value, '## Budget\nNew fee');
+    edited.click();
+    added.click();
+    button.click();
+    assert.ok(get('excerpt').open);
+    assert.equal(window.document.activeElement, preview);
+    assert.equal(downloads.length, 0);
+    const expected = support + '\n\n' + timing;
+    assert.equal(preview.value, expected);
+    assert.equal(get('excerpt-count').textContent, '2 of 4 selected');
+    assert.equal((await save('excerpt-md')).text, expected);
+    added.click();
+    assert.equal(preview.value, expected);
+    button.click();
+    assert.equal(preview.value, timing);
+    assert.equal((await save('excerpt-html')).text, renderHtml(timing));
+    assert.equal(get('scope-output').value, current);
+    fill('scope-output', '## Other\nDifferent wording');
+    button.click();
+    assert.ok(!get('excerpt').open);
+    assert.equal(preview.value, '');
+  });
+
+  test(page + ' keeps sharing checks and manual adjustments for previews from previous and intake comparisons', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {downloads, save} = projectFiles(ui);
+    const copied = [];
+    Object.defineProperty(window.navigator, 'clipboard', {value: {writeText: async text => copied.push(text)}});
+    for (const [id, value] of Object.entries({...sample, timing: 'April'})) fill(id, value);
+    get('form').requestSubmit();
+    fill('scope-output', '## Timing\nMay');
+    get('form').requestSubmit();
+    fill('scope-output', '## Notes\nInternal\n## Timing\nJune or TBD\n## Support\nOne week');
+    get('block-placeholders').click();
+    get('compare-scopes').click();
+    get('compare-intake').click();
+    for (const id of ['previous-sections', 'saved-sections']) {
+      const panel = get(id);
+      for (const label of panel.querySelectorAll('.change-option')) {
+        if (['Edited · Timing', 'Added · Support'].includes(label.textContent)) label.querySelector('input').click();
+      }
+      panel.querySelector('.preview-changes').click();
+      assert.equal(get('excerpt-output').value, '## Timing\nJune or TBD\n\n## Support\nOne week');
+      get('copy-excerpt').click();
+      get('excerpt-html').click();
+      assert.match(get('placeholder-blocked').textContent, /blocked.*draft line 4/);
+      get('excerpt-options').querySelector('input:checked').click();
+      assert.equal(get('excerpt-output').value, '## Support\nOne week');
+    }
+    assert.deepEqual(copied, []);
+    assert.equal(downloads.length, 0);
+    assert.equal((await save('excerpt-md')).text, '## Support\nOne week');
+  });
+
   test(page + ' checks removed titles in the selected summary even when the draft has no matches', async t => {
     const ui = await openUi(t, standalone);
     const {get, fill, window} = ui;

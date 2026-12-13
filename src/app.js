@@ -733,11 +733,16 @@
     const warning = summary.querySelector('.summary-warning');
     warning.id = panel.id + '-warning';
     const button = summary.querySelector('button');
+    const showSections = summary.querySelector('.preview-changes');
     button.setAttribute('aria-describedby', warning.id);
+    const lines = new Set();
     function update() {
       const selected = choices.filter(choice => choice.box.checked);
       preview.value = selected.map(choice => '- ' + choice.text).join('\n');
       summary.hidden = !selected.length;
+      lines.clear();
+      for (const {line} of selected) if (line) lines.add(line);
+      showSections.disabled = !lines.size;
       updateSummaryCheck(summary);
     }
     for (const {box} of choices) box.addEventListener('change', update);
@@ -750,6 +755,13 @@
         return;
       }
       copy(preview, status);
+    });
+    showSections.addEventListener('click', () => {
+      if (!summary.isConnected || !lines.size) return;
+      clearExcerpt();
+      excerpt.open = true;
+      populateExcerpt(lines);
+      get('excerpt-output').focus();
     });
     panel.append(summary);
   }
@@ -853,7 +865,7 @@
         box.autocomplete = 'off';
         option.append(box, title);
         item.append(option);
-        choices.push({box, text: title.textContent});
+        choices.push({box, text: title.textContent, line: after[0]?.line});
       }
       for (const section of before) item.append(selectButton(reference, source, section));
       for (const section of after) item.append(selectButton(scopeOutput, 'current', section));
@@ -1286,6 +1298,9 @@
   }
   excerpt.addEventListener('toggle', () => {
     if (!excerpt.open || options.childElementCount) return;
+    populateExcerpt();
+  });
+  function populateExcerpt(lines = new Set()) {
     const count = get('excerpt-count');
     let sections;
     try {
@@ -1312,13 +1327,14 @@
       const label = document.createElement('label');
       const box = document.createElement('input');
       box.type = 'checkbox';
+      box.checked = lines.has(section.line);
       section.box = box;
       box.addEventListener('change', updatePreview);
       label.append(box, section.title + ' · line ' + section.line);
       options.append(label);
     }
     updatePreview();
-  });
+  }
   get('copy-excerpt').addEventListener('click', () => {
     if (preview.value && canShare(preview)) copy(preview, excerptStatus);
   });
