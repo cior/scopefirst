@@ -3036,9 +3036,45 @@ test('CLI compare reports only section kinds and lines across Markdown and proje
   assert.doesNotMatch(text.stdout + text.stderr, /Private|Acme|Timing|Phase|Budget|Work|Handoff|Later/i);
   const reverse = run('compare', '--before-project', project, '--after-markdown', md);
   assert.match(reverse.stdout, /Repeated heading — before line 8 → after lines 9, 11/);
+  const selected = run(...args, '--section', 'Handoff', '--section', '  PHASE ', '--section', 'budget', '--format', 'json');
+  assert.equal(selected.status, 1, selected.stderr);
+  assert.deepEqual(JSON.parse(selected.stdout), {changes: [
+    {kind: 'removed', before: [7], after: []},
+    {kind: 'repeated', before: [9, 11], after: [8]},
+    {kind: 'added', before: [], after: [10]},
+  ]});
+  const unchanged = run(...args, '--section', 'work');
+  assert.equal(unchanged.status, 0, unchanged.stderr);
+  assert.match(unchanged.stdout, /No changes within selected sections/);
+  assert.doesNotMatch(unchanged.stdout, /Edited|Repeated|Removed|Added|Work/i);
+  const edited = run(...args, '--section', 'Timing');
+  assert.equal(edited.status, 1, edited.stderr);
+  assert.match(edited.stdout, /Only selected ## sections.*\nEdited — before line 1 → after line 6\n$/);
+  assert.doesNotMatch(edited.stdout + edited.stderr, /Private|Timing|Later/i);
   assert.equal(fs.readFileSync(md, 'utf8'), before);
   assert.equal(fs.readFileSync(project, 'utf8'), saved);
   assert.match(run('compare', '--before-markdown', project, '--after-markdown', md).stderr, /--before-project/);
+});
+
+test('CLI compare rejects unmatched or repeated selections without leaking titles or partial results', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-selection-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const first = path.join(temp, 'first.md');
+  const last = path.join(temp, 'last.md');
+  fs.writeFileSync(first, '## Private terms\nEarlier\n~~~\n## Private example\n~~~');
+  fs.writeFileSync(last, '## Private terms\nLater\n### Private example');
+  for (const [title, message] of [
+    ['Private example', /--section #2 has no matching/],
+    [' PRIVATE TERMS ', /--section #2 repeats/],
+    ['Private\nterms', /--section #2 needs a heading/],
+  ]) {
+    const result = run('compare', '--before-markdown', first, '--after-markdown', last,
+      '--section', 'Private terms', '--section', title, '--format', 'json');
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, message);
+    assert.doesNotMatch(result.stderr, /Private|Earlier|Later/);
+  }
 });
 
 test('CLI compare ignores moves and text outside sections even beyond 500 lines', t => {

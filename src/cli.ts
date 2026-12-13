@@ -9,7 +9,7 @@ scopefirst questions --project FILE [--topic NAME ...] [--format text|json] [--o
   Topics: ${topicNames.join(', ')}
 scopefirst export --project FILE [--format md|html] [--out FILE]
 scopefirst excerpt (--markdown FILE | --project FILE) (--section TITLE | --section-at LINE TITLE) ... [--format md|html] [--out FILE]
-scopefirst compare (--before-markdown FILE | --before-project FILE) (--after-markdown FILE | --after-project FILE) [--format text|json]
+scopefirst compare (--before-markdown FILE | --before-project FILE) (--after-markdown FILE | --after-project FILE) [--section TITLE ...] [--format text|json]
 scopefirst review (--markdown FILE | --project FILE) [--require-section TITLE ...] [--format text|json]
 scopefirst outline --preset website|webapp|retainer|audit --client NAME --agency NAME [--out FILE]
 scopefirst change --client NAME --agency NAME --item TEXT --impact TEXT [--fee TEXT]
@@ -46,8 +46,19 @@ function readDraft(file: string): string {
   return project.draft;
 }
 
-function comparisonReport(before: ReturnType<typeof draftSections>, after: ReturnType<typeof draftSections>) {
+function comparisonReport(
+  before: ReturnType<typeof draftSections>, after: ReturnType<typeof draftSections>,
+  titles: ReadonlyMap<string, number>,
+) {
   if (!before.length && !after.length) throw new Error('Neither draft has named ## sections to compare');
+  if (titles.size) {
+    const available = new Set([...before, ...after].map(section => section.title.toLowerCase()));
+    for (const [key, position] of titles) {
+      if (!available.has(key)) throw new Error(`--section #${position} has no matching ## heading in either draft`);
+    }
+    before = before.filter(section => titles.has(section.title.toLowerCase()));
+    after = after.filter(section => titles.has(section.title.toLowerCase()));
+  }
   return sectionChanges(before, after).map(change => ({
     kind: change.kind,
     before: change.before.map(section => section.line),
@@ -55,14 +66,15 @@ function comparisonReport(before: ReturnType<typeof draftSections>, after: Retur
   }));
 }
 
-function comparisonText(changes: ReturnType<typeof comparisonReport>) {
+function comparisonText(changes: ReturnType<typeof comparisonReport>, filtered: boolean) {
   const labels = {added: 'Added', removed: 'Removed', edited: 'Edited', repeated: 'Repeated heading'};
   const location = (side: string, lines: number[]) =>
     lines.length ? side + (lines.length === 1 ? ' line ' : ' lines ') + lines.join(', ') : '';
   const summary = changes.map(({kind, before, after}) =>
     labels[kind] + ' — ' + [location('before', before), location('after', after)].filter(Boolean).join(' → '));
-  return 'Only named ## sections are compared. Order is ignored.\n'
-    + (summary.length ? summary.join('\n') : 'No changes within named sections.') + '\n';
+  const scope = filtered ? 'selected' : 'named';
+  return `Only ${scope} ## sections are compared. Order is ignored.\n`
+    + (summary.length ? summary.join('\n') : `No changes within ${scope} sections.`) + '\n';
 }
 
 function headingKey(value: string | undefined, option: string): string {
@@ -98,7 +110,7 @@ try {
  const allowed: Record<string, string[]> = {
    ui: ['out'],
    questions: ['project', 'topic', 'format', 'out'],
-   compare: ['before-markdown', 'before-project', 'after-markdown', 'after-project', 'format'],
+   compare: ['before-markdown', 'before-project', 'after-markdown', 'after-project', 'section', 'format'],
    review: ['markdown', 'project', 'require-section', 'format'],
    export: ['project', 'format', 'out'],
    excerpt: ['markdown', 'project', 'section', 'section-at', 'format', 'out'],
@@ -182,8 +194,8 @@ try {
        throw new Error(`Check the ${side} draft. ${error instanceof Error ? error.message : 'Cannot read draft'}`);
      }
    };
-   const changes = comparisonReport(sections('before'), sections('after'));
-   write(format === 'json' ? JSON.stringify({changes}) + '\n' : comparisonText(changes));
+   const changes = comparisonReport(sections('before'), sections('after'), titles);
+   write(format === 'json' ? JSON.stringify({changes}) + '\n' : comparisonText(changes, titles.size > 0));
    if (changes.length) process.exitCode = 1;
  }
  else if (command === 'review') {

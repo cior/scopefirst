@@ -261,6 +261,18 @@ JSON returns a `changes` array. Each entry has a `kind` (`added`, `removed`, `ed
 
 Exit code `0` means no section changes, `1` means changes or repeated headings and `2` means an input or command error. Use nonblank UTF-8 drafts with closed code fences, up to 100 named sections and 2 MiB per file. At least one draft must have a named section.
 
+#### Check only the sections you care about
+
+To see whether a schedule or deliverable changed while ignoring edits to the budget, name the sections to compare.
+
+```sh
+node dist/cli.js compare --before-markdown sent.md --after-project revised.json --section Timing --section Deliverables
+```
+
+Repeat `--section` for each full title without the hashes. A title present in just one draft counts as an addition or removal. Repeated headings in the selection still need review. The report keeps the original line numbers and comparison order. If only the budget changed, this command exits with `0` and `--format json` returns `{"changes":[]}`.
+
+If a title is missing from both drafts or you select it twice, the command exits with `2` and prints no report. An error mentioning `--section #2` refers to the second selection. Both drafts must still pass the usual file and section checks.
+
 ### Review a draft before sharing
 
 Run `review` on the Markdown you plan to send or on the edited draft inside a saved project. The file stays unchanged. The report gives line numbers without quoting the draft. For projects, the check ignores intake answers and private change notes.
