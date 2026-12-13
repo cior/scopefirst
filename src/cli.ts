@@ -1,19 +1,22 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import {scope, changeMessage, checklist, openIntakeTopics, parseProject, projectSpec, draftSections, draftComments, sectionChanges, renderHtml, createFenceReader} from './core.js';
-import {type PhraseChecks, outlinePrompts, parseAvoidTerms, phraseFindings, projectNames, reviewDraft, reviewText} from './review.js';
+import {type PhraseChecks, type Requirement, outlinePrompts, parseAvoidTerms, phraseFindings, projectNames, reviewDraft, reviewText} from './review.js';
 import {buildUi} from './ui.js';
 const topicNames: string[] = openIntakeTopics({}).map(([topic]) => topic);
+const referenceOptions = ['require-from-markdown', 'require-from-project', 'require-from-intake'];
+const referenceUsage = '[' + referenceOptions.map(option => '--' + option + ' FILE').join(' | ') + ']';
 const help = `scopefirst ui --out scopefirst-ui.html
 scopefirst questions --project FILE [--topic NAME ...] [--format text|json] [--out FILE]
   Topics: ${topicNames.join(', ')}
-scopefirst export --project FILE [--require-section TITLE ...] [--strict] [--avoid-terms FILE] [--avoid-project FILE] [--format md|html] [--out FILE]
+scopefirst export --project FILE [--require-section TITLE ...] ${referenceUsage} [--strict] [--avoid-terms FILE] [--avoid-project FILE] [--format md|html] [--out FILE]
   --require-section requires exactly one nonempty ## section with that title in the full export.
+  For export and review, require every distinct ## title from one earlier draft or regenerated intake.
 scopefirst excerpt (--markdown FILE | --project FILE) (--section TITLE | --section-at LINE TITLE) ... [--strict] [--avoid-terms FILE] [--avoid-project FILE] [--format md|html] [--out FILE]
   --strict blocks output if review finds problems in the selected Markdown.
 scopefirst compare (--before-markdown FILE | --before-project FILE | --before-intake FILE) (--after-markdown FILE | --after-project FILE | --after-intake FILE) [--section TITLE ...] [--format text|json]
   Example: scopefirst compare --before-intake project.json --after-project project.json
-scopefirst review (--markdown FILE | --project FILE) [--require-section TITLE ...] [--avoid-terms FILE] [--avoid-project FILE] [--format text|json]
+scopefirst review (--markdown FILE | --project FILE) [--require-section TITLE ...] ${referenceUsage} [--avoid-terms FILE] [--avoid-project FILE] [--format text|json]
 scopefirst outline --preset website|webapp|retainer|audit --client NAME --agency NAME [--out FILE]
 scopefirst change --client NAME --agency NAME --item TEXT --impact TEXT [--fee TEXT] [--avoid-terms FILE] [--avoid-project FILE]
 scopefirst checklist`;
@@ -155,8 +158,8 @@ try {
    ui: ['out'],
    questions: ['project', 'topic', 'format', 'out'],
    compare: ['before-markdown', 'before-project', 'before-intake', 'after-markdown', 'after-project', 'after-intake', 'section', 'format'],
-   review: ['markdown', 'project', 'require-section', 'avoid-terms', 'avoid-project', 'format'],
-   export: ['project', 'require-section', 'strict', 'avoid-terms', 'avoid-project', 'format', 'out'],
+   review: ['markdown', 'project', 'require-section', ...referenceOptions, 'avoid-terms', 'avoid-project', 'format'],
+   export: ['project', 'require-section', ...referenceOptions, 'strict', 'avoid-terms', 'avoid-project', 'format', 'out'],
    excerpt: ['markdown', 'project', 'section', 'section-at', 'strict', 'avoid-terms', 'avoid-project', 'format', 'out'],
    outline: ['preset', 'client', 'agency', 'out'],
    change: ['client', 'agency', 'item', 'impact', 'fee', 'avoid-terms', 'avoid-project'],
@@ -199,7 +202,7 @@ try {
  }
  const req=(name:string):string=>{const value=flags[name];if(!value?.trim())throw new Error(`--${name} is required`);return value;};
  const write=(text:string)=>{if(flags.out){fs.writeFileSync(flags.out,text,{flag:'wx',mode:0o600});console.log(`Wrote ${flags.out}`);}else process.stdout.write(text);};
- const inputDraft = (prefix: '' | 'before-' | 'after-' = '') => {
+ const inputDraft = (prefix: '' | 'before-' | 'after-' | 'require-from-' = '') => {
    const markdown = prefix + 'markdown';
    const project = prefix + 'project';
    const intake = prefix + 'intake';
@@ -211,6 +214,27 @@ try {
    if (flags[intake]) return readIntakeScope(req(intake));
    return flags[project] ? readDraft(req(project)) : readMarkdown(req(markdown), project);
  };
+ const sections = (side: 'before' | 'after' | 'reference') => {
+   try {
+     const draft = inputDraft(side === 'reference' ? 'require-from-' : `${side}-`);
+     if (!draft.trim() || draft.includes('\0')) throw new Error('Choose a nonblank text draft');
+     return draftSections(draft);
+   } catch (error) {
+     throw new Error(`Check the ${side} draft. ${error instanceof Error ? error.message : 'Cannot read draft'}`);
+   }
+ };
+ const required = new Map<string, Requirement>();
+ if (command === 'review' || command === 'export') {
+   for (const [key, position] of titles) required.set(key, {requirement: position});
+ }
+ if (referenceOptions.some(option => flags[option])) {
+   const reference = sections('reference');
+   if (!reference.length) throw new Error('The reference draft has no named ## headings');
+   for (const {title, line} of reference) {
+     const key = title.toLowerCase();
+     if (!required.has(key)) required.set(key, {referenceLine: line});
+   }
+ }
  const readChecks = (): PhraseChecks => {
    const checks: PhraseChecks = {terms: [], names: []};
    if (flags['avoid-terms']) {
@@ -245,8 +269,8 @@ try {
    const parts = command === 'excerpt' ? excerptSections(source, titles, atLines) : [{line: 1, text: source}];
    const checks = readChecks();
    let match: string | undefined;
-   if (command === 'export' && (flags.strict || titles.size)) {
-     const findings = reviewDraft(source, titles, checks, flags.strict ? 'all' : 'requested');
+   if (command === 'export' && (flags.strict || required.size)) {
+     const findings = reviewDraft(source, required, checks, flags.strict ? 'all' : 'requested');
      if (findings.length) match = reviewText(findings);
    } else if (flags.strict) {
      match = strictExcerptReport(parts, checks, source);
@@ -270,15 +294,6 @@ try {
  else if (command === 'compare') {
    const format = flags.format ?? 'text';
    if (format !== 'text' && format !== 'json') throw new Error('Use --format text or json');
-   const sections = (side: 'before' | 'after') => {
-     try {
-       const draft = inputDraft(`${side}-`);
-       if (!draft.trim() || draft.includes('\0')) throw new Error('Choose a nonblank text draft');
-       return draftSections(draft);
-     } catch (error) {
-       throw new Error(`Check the ${side} draft. ${error instanceof Error ? error.message : 'Cannot read draft'}`);
-     }
-   };
    const changes = comparisonReport(sections('before'), sections('after'), titles);
    write(format === 'json' ? JSON.stringify({changes}) + '\n' : comparisonText(changes, titles.size > 0));
    if (changes.length) process.exitCode = 1;
@@ -288,7 +303,7 @@ try {
    if (format !== 'text' && format !== 'json') throw new Error('Use --format text or json');
    const draft = inputDraft();
    const checks = readChecks();
-   const findings = reviewDraft(draft, titles, checks);
+   const findings = reviewDraft(draft, required, checks);
    write(format === 'json' ? JSON.stringify({findings}) + '\n' : reviewText(findings, checks));
    if (findings.length) process.exitCode = 1;
  }

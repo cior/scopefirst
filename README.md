@@ -83,7 +83,7 @@ The list and checkbox stay in this tab when you regenerate the draft. **Clear li
 
 Suppose the scope you sent last week had a **Revision cap** and your current draft omits it. Open **Compare with intake or a saved scope**, choose last week’s Markdown or saved project, then select **Add reference headings to required list**. The editor opens **Check required sections** and flags the missing revision cap. You can also use **Compare with intake** as the reference.
 
-The button appends each new `##` title once, in reference order. It keeps your existing list and leaves the draft untouched. Remove optional titles from the list. You can clear the comparison and keep checking as you edit. If the reference has an unfinished code block, more than 100 sections or would bring the list above 100 distinct titles, nothing is added.
+The button appends each new `##` title once, in reference order. It keeps your existing list and leaves the draft untouched. Remove optional titles from the list. You can clear the comparison and keep checking as you edit. If the reference has an unfinished code block, more than 100 sections or would bring the list above 100 distinct titles, nothing is added. See [how to check the same headings from the command line](#keep-the-headings-from-an-earlier-scope).
 
 ## Catch a date changed in only one place
 
@@ -451,9 +451,27 @@ node dist/cli.js review --markdown scope.md --require-section Deliverables --req
 
 Here, `Missing section for --require-section #2` means the draft lacks `## Revision cap`. A repeated heading points to both the first and the repeated line. A heading with no content beneath it still triggers the usual empty-section warning.
 
-Repeat `--require-section` for each distinct title. The `review` command accepts either `--markdown` or `--project`. Matching ignores case and surrounding spaces and skips fenced examples, `#` titles and `###` subheadings. Without the flag, no headings are required.
+Repeat `--require-section` for each distinct title. The `review` command accepts either `--markdown` or `--project`. Matching ignores case and surrounding spaces and skips fenced examples, `#` titles and `###` subheadings. By default, no headings are required.
 
 Both findings use exit code 1. In JSON, `requirement` is the position of the flag starting at 1. A `duplicate-section` includes `line` and `firstLine`. A `missing-section` has no line number and appears after all line-specific findings. Reports omit the titles.
+
+### Keep the headings from an earlier scope
+
+If you cut a paragraph while editing, you might also lose the entire **Revision cap** section. Use the earlier scope as a checklist without retyping its headings.
+
+```sh
+node dist/cli.js review --markdown revised.md --require-from-markdown earlier.md
+node dist/cli.js export --project current.json --require-from-project earlier.json --out checked.md
+node dist/cli.js review --project current.json --require-from-intake current.json --format json
+```
+
+Choose one reference. Use `--require-from-markdown` for a Markdown file, `--require-from-project` for the edited draft in a saved project, or `--require-from-intake` to rebuild a scope from saved answers. The last example checks the edited draft against the headings those answers generate today.
+
+Each distinct named `##` heading in the reference must appear once with content in the current draft. You can change the wording underneath, reorder sections and add new ones. The check ignores fenced examples and never copies text from the reference. To require only a few headings, use `--require-section` alone.
+
+If the earlier scope had `## Revision cap` on line 14 and you deleted it, the report says `Missing section for reference line 14`. JSON uses `referenceLine` for missing and repeated headings. Lines count from 1 within the reference draft or regenerated scope. A repeated reference title uses its first line. If you also name it with `--require-section`, the report uses the flag position instead.
+
+A missing, repeated or empty required section blocks export with exit code 1. Add `--strict` to check for other issues such as placeholders. An invalid reference, including one with no named sections, over 100 sections or an unclosed code fence, stops either command with exit code 2.
 
 ### Share selected sections from the command line
 

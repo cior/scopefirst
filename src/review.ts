@@ -42,11 +42,17 @@ export const presetPattern = new RegExp(prompts.map(text => text.replace(/[.*+?^
 
 const nameFields = ['client', 'project'] as const;
 
+export type Requirement = {requirement: number} | {referenceLine: number};
+
+function requirementLabel(source: Requirement) {
+  return 'requirement' in source ? `--require-section #${source.requirement}` : `reference line ${source.referenceLine}`;
+}
+
 type Finding =
   | {kind: 'avoided-name', line: number, fields: (typeof nameFields[number])[]}
   | {kind: 'avoided-term', line: number, termLines: number[]}
-  | {kind: 'missing-section', requirement: number}
-  | {kind: 'duplicate-section', requirement: number, line: number, firstLine: number}
+  | ({kind: 'missing-section'} & Requirement)
+  | ({kind: 'duplicate-section', line: number, firstLine: number} & Requirement)
   | {kind: 'duplicate-item', line: number, firstLine: number}
   | {kind: 'empty-section', line: number}
   | {kind: 'unclosed-fence', line: number}
@@ -80,12 +86,12 @@ export function phraseFindings(text: string, line: number, inFence: boolean, {te
   return findings;
 }
 
-export function reviewDraft(draft: string, required: ReadonlyMap<string, number> = new Map(),
+export function reviewDraft(draft: string, required: ReadonlyMap<string, Requirement> = new Map(),
   checks: PhraseChecks = {terms: [], names: []}, mode: 'all' | 'requested' = 'all'): Finding[] {
   if (!draft.trim() || draft.includes('\0')) throw new Error('Choose a nonblank text draft');
   const full = mode === 'all';
   const findings: Finding[] = [];
-  const firstLines = new Map<number, number>();
+  const firstLines = new Map<Requirement, number>();
   const mismatch = full ? draftTimingMismatch(draft) : undefined;
   const emptySections = emptyDraftSections(draft);
   let empty = emptySections.next().value;
@@ -104,7 +110,7 @@ export function reviewDraft(draft: string, required: ReadonlyMap<string, number>
     const fence = readFence(text);
     if (fence === 'open') opening = {line, index: findings.length};
     if (fence === 'close') opening = undefined;
-    let requirement: number | undefined;
+    let requirement: Requirement | undefined;
     if (required.size && !fence) {
       const heading = sectionHeading(text);
       const title = heading?.[1] === '##' ? heading[2]?.trim().toLowerCase() : undefined;
@@ -112,7 +118,7 @@ export function reviewDraft(draft: string, required: ReadonlyMap<string, number>
       if (requirement !== undefined) {
         const firstLine = firstLines.get(requirement);
         if (firstLine === undefined) firstLines.set(requirement, line);
-        else findings.push({kind: 'duplicate-section', requirement, line, firstLine});
+        else findings.push({kind: 'duplicate-section', ...requirement, line, firstLine});
       }
     }
     if (empty?.number === line) {
@@ -154,7 +160,7 @@ export function reviewDraft(draft: string, required: ReadonlyMap<string, number>
   }
   if (opening) findings.splice(opening.index, 0, {kind: 'unclosed-fence', line: opening.line});
   for (const requirement of required.values()) {
-    if (!firstLines.has(requirement)) findings.push({kind: 'missing-section', requirement});
+    if (!firstLines.has(requirement)) findings.push({kind: 'missing-section', ...requirement});
   }
   return findings;
 }
@@ -169,14 +175,14 @@ export function reviewText(findings: Finding[], checks?: PhraseChecks): string {
   }
   if (!findings.length) return 'No matching placeholders, HTML comments, preset prompts, empty sections, timing differences, repeated items, overlapping items or unclosed code blocks found.\n';
   return findings.map(finding => {
-    if (finding.kind === 'missing-section') return `Missing section for --require-section #${finding.requirement}`;
+    if (finding.kind === 'missing-section') return `Missing section for ${requirementLabel(finding)}`;
     const prefix = 'Line ' + finding.line + ' — ';
     switch (finding.kind) {
       case 'avoided-name': return prefix + 'Matches --avoid-project ' + finding.fields.join(' and ') +
         (finding.fields.length === 1 ? ' name' : ' names');
       case 'avoided-term': return prefix + 'Matches --avoid-terms ' +
         (finding.termLines.length === 1 ? 'line ' : 'lines ') + finding.termLines.join(', ');
-      case 'duplicate-section': return prefix + `Repeated heading for --require-section #${finding.requirement}, first seen on line ${finding.firstLine}`;
+      case 'duplicate-section': return prefix + `Repeated heading for ${requirementLabel(finding)}, first seen on line ${finding.firstLine}`;
       case 'duplicate-item': return prefix + 'Repeated list item, first seen on line ' + finding.firstLine;
       case 'empty-section': return prefix + 'Empty section. Add content or remove the heading';
       case 'unclosed-fence': return prefix + 'Close the code block that starts here';

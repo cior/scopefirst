@@ -4020,6 +4020,102 @@ test('CLI review rejects unusable term lists before returning a report', t => {
   assert.match(clean.stdout, /100 listed terms/);
 });
 
+test('CLI review uses the first reference line for each title and respects explicit requirements', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-reference-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const before = path.join(temp, 'before.md');
+  const after = path.join(temp, 'after.md');
+  fs.writeFileSync(before, ['# Plan', '## Private fee', '~~~md', '## Ignore', '~~~', '### Subheading',
+    '  ## Timing  ', '## PRIVATE FEE', '## Handoff', '## Work'].join('\r\n'));
+  fs.writeFileSync(after, '## timing\nMonday\n## TIMING\nFriday\n## Work\n-');
+  const args = ['review', '--markdown', after, '--require-from-markdown', before, '--require-section', 'handoff'];
+  const result = run(...args, '--format', 'json');
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).findings, [
+    {kind: 'duplicate-section', referenceLine: 7, firstLine: 1, line: 3},
+    {kind: 'empty-section', line: 5},
+    {kind: 'missing-section', requirement: 1},
+    {kind: 'missing-section', referenceLine: 2},
+  ]);
+  const report = run(...args);
+  assert.match(report.stdout, /Line 3 .*reference line 7.*line 1/);
+  assert.match(report.stdout, /Missing section for reference line 2/);
+  assert.doesNotMatch(report.stdout + report.stderr, /Private|Friday|Timing|Handoff/i);
+  fs.writeFileSync(after, '## Handoff\nGuide\n## Work\nLogo\n## Timing\nMonday\n## Private fee\nFixed');
+  assert.equal(run(...args).status, 0);
+});
+
+test('CLI export checks saved headings or regenerated intake without copying the reference', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-reference-export-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const input = path.join(temp, 'current.json');
+  const earlier = path.join(temp, 'earlier.json');
+  const out = path.join(temp, 'result.html');
+  const project = JSON.parse((await projectFiles(await openUi(t, true)).save()).text);
+  Object.assign(project.fields, sample);
+  const original = scope(project.fields);
+  const line = original.split('\n').indexOf('## Revision cap') + 1;
+  assert.ok(line > 0);
+  fs.writeFileSync(earlier, JSON.stringify({...project, draft: '## Handoff\nPrivate note'}));
+  project.draft = original.replace('## Revision cap\n\nTwo rounds', '## Handoff\n-');
+  fs.writeFileSync(input, JSON.stringify(project));
+  const args = ['export', '--project', input, '--format', 'html'];
+  const intake = run(...args, '--require-from-intake', input, '--out', out);
+  assert.equal(intake.status, 1, intake.stderr);
+  assert.equal(intake.stdout, '');
+  assert.equal(intake.stderr, 'Export blocked. Missing section for reference line ' + line + '\n');
+  assert.ok(!fs.existsSync(out));
+  const saved = [...args, '--require-from-project', earlier];
+  const empty = run(...saved);
+  assert.equal(empty.status, 1);
+  assert.equal(empty.stdout, '');
+  assert.match(empty.stderr, /Empty section/);
+  project.draft = '## Handoff\nTBD';
+  fs.writeFileSync(input, JSON.stringify(project));
+  assert.equal(run(...saved).stdout, renderHtml(project.draft));
+  assert.equal(run(...saved, '--strict').status, 1);
+  project.draft = '## Handoff\nGuide\n## HANDOFF\nFiles';
+  fs.writeFileSync(input, JSON.stringify(project));
+  const repeated = run(...saved, '--out', out);
+  assert.equal(repeated.status, 1);
+  assert.equal(repeated.stdout, '');
+  assert.match(repeated.stderr, /Line 3 .*reference line 1.*line 1/);
+  assert.ok(!fs.existsSync(out));
+  project.draft = original.replace('Two rounds', 'Three rounds');
+  fs.writeFileSync(input, JSON.stringify(project));
+  assert.equal(run(...args, '--require-from-intake', input).stdout, renderHtml(project.draft));
+});
+
+test('CLI rejects ambiguous or unusable heading references before writing output', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-reference-invalid-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const input = path.join(temp, 'current.json');
+  const reference = path.join(temp, 'before.md');
+  const output = path.join(temp, 'out.md');
+  const project = JSON.parse((await projectFiles(await openUi(t, true)).save()).text);
+  fs.writeFileSync(input, JSON.stringify({...project, draft: '## Work\nPrivate draft'}));
+  const args = ['export', '--project', input, '--out', output, '--require-from-markdown', reference];
+  for (const [text, pattern] of [
+    ['# Title\n~~~\n## Work\n~~~', /no named/],
+    ['## Work\n~~~', /code block/],
+    ['## Work\n\0', /text draft/],
+    ['## Work\n'.repeat(101), /100 sections/],
+    [fs.readFileSync(input), /--require-from-project/],
+  ]) {
+    fs.writeFileSync(reference, text);
+    const invalid = run(...args);
+    assert.equal(invalid.status, 2);
+    assert.equal(invalid.stdout, '');
+    assert.match(invalid.stderr, pattern);
+    assert.doesNotMatch(invalid.stderr, /Private/);
+  }
+  fs.writeFileSync(reference, '## Work');
+  assert.match(run(...args, '--require-from-project', input).stderr, /exactly one/);
+  assert.equal(run(...args, '--require-from-markdown', reference).status, 2);
+  assert.equal(run('excerpt', '--project', input, '--section', 'Work', '--require-from-markdown', reference).status, 2);
+  assert.ok(!fs.existsSync(output));
+});
+
 test('CLI review requires each requested heading once and keeps titles out of reports', t => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-required-'));
   t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
