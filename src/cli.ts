@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import {scope, changeMessage, checklist, openIntakeTopics, parseProject, projectSpec, draftSections, sectionChanges, renderHtml} from './core.js';
-import {outlinePrompts, reviewDraft, reviewText} from './review.js';
+import {outlinePrompts, parseAvoidTerms, reviewDraft, reviewText} from './review.js';
 import {buildUi} from './ui.js';
 const topicNames: string[] = openIntakeTopics({}).map(([topic]) => topic);
 const help = `scopefirst ui --out scopefirst-ui.html
@@ -10,12 +10,12 @@ scopefirst questions --project FILE [--topic NAME ...] [--format text|json] [--o
 scopefirst export --project FILE [--format md|html] [--out FILE]
 scopefirst excerpt (--markdown FILE | --project FILE) (--section TITLE | --section-at LINE TITLE) ... [--format md|html] [--out FILE]
 scopefirst compare (--before-markdown FILE | --before-project FILE) (--after-markdown FILE | --after-project FILE) [--section TITLE ...] [--format text|json]
-scopefirst review (--markdown FILE | --project FILE) [--require-section TITLE ...] [--format text|json]
+scopefirst review (--markdown FILE | --project FILE) [--require-section TITLE ...] [--avoid-terms FILE] [--format text|json]
 scopefirst outline --preset website|webapp|retainer|audit --client NAME --agency NAME [--out FILE]
 scopefirst change --client NAME --agency NAME --item TEXT --impact TEXT [--fee TEXT]
 scopefirst checklist`;
 
-function readText(file: string, kind: 'Project' | 'Markdown'): string {
+function readText(file: string, kind: 'Project' | 'Markdown' | 'Term list'): string {
   const {maxBytes} = projectSpec();
   const info = fs.statSync(file);
   if (!info.isFile()) throw new Error(`Choose a regular ${kind} file`);
@@ -111,7 +111,7 @@ try {
    ui: ['out'],
    questions: ['project', 'topic', 'format', 'out'],
    compare: ['before-markdown', 'before-project', 'after-markdown', 'after-project', 'section', 'format'],
-   review: ['markdown', 'project', 'require-section', 'format'],
+   review: ['markdown', 'project', 'require-section', 'avoid-terms', 'format'],
    export: ['project', 'format', 'out'],
    excerpt: ['markdown', 'project', 'section', 'section-at', 'format', 'out'],
    outline: ['preset', 'client', 'agency', 'out'],
@@ -202,8 +202,9 @@ try {
    const format = flags.format ?? 'text';
    if (format !== 'text' && format !== 'json') throw new Error('Use --format text or json');
    const draft = inputDraft();
-   const findings = reviewDraft(draft, titles);
-   write(format === 'json' ? JSON.stringify({findings}) + '\n' : reviewText(findings));
+   const terms = flags['avoid-terms'] ? parseAvoidTerms(readText(req('avoid-terms'), 'Term list')) : [];
+   const findings = reviewDraft(draft, titles, terms);
+   write(format === 'json' ? JSON.stringify({findings}) + '\n' : reviewText(findings, terms.length));
    if (findings.length) process.exitCode = 1;
  }
  else if(command==='change'){write(changeMessage({client:req('client'),provider:req('agency'),change:req('item'),impact:req('impact'),fee:flags.fee}));}

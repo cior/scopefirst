@@ -290,6 +290,21 @@ An `empty-section` finding points to the heading line and omits the heading text
 
 The command exits with `0` for no matches, `1` for findings and `2` for an input or command error. Review the wording yourself even after a clean result. The same heading and bullet rules as the offline page apply, so paraphrases, renamed sections and partially rewritten prompts can slip through.
 
+### Catch an old client name before sharing
+
+When reusing a scope, put the previous client's name, project name and any internal labels in a local UTF-8 text file, one phrase per line. Keep this file separate from shared documents. Use a neutral filename so the command itself reveals no client names.
+
+```sh
+node dist/cli.js review --markdown scope.md --avoid-terms terms.txt
+node dist/cli.js review --project scopefirst-project.json --avoid-terms terms.txt --format json
+```
+
+If the phrases on lines 1 and 3 of the list appear together on line 8 of the draft, the report says `Line 8 — Matches --avoid-terms lines 1, 3`. JSON gives `{"kind":"avoided-term","line":8,"termLines":[1,3]}`. Each phrase counts once per matching line. Both reports omit the wording. Matches use exit code 1.
+
+The check looks for literal substrings anywhere on a single draft line, including headings and fenced examples. It ignores case and extra whitespace and recognizes Scopefirst's Markdown escapes. Short names can match inside longer words. Spelling changes, added formatting or a line break can hide a match. Review the draft yourself before sharing.
+
+Use up to 100 distinct phrases in a file up to 2 MiB. Blank lines are skipped and duplicates use the first line number. An empty or invalid list stops the review with exit code 2.
+
 ### Check for missing or repeated headings
 
 If you delete the whole revision cap section, the empty-section check has no heading to flag. Tell `review` which sections you expect to appear exactly once.

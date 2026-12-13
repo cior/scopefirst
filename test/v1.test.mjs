@@ -2804,6 +2804,58 @@ test('CLI review matches numbered and plus lists under indented headings and ski
   ]});
 });
 
+test('CLI review locates old wording without quoting the terms or draft', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-terms-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const file = path.join(temp, 'scope.md');
+  const list = path.join(temp, 'terms.txt');
+  const terms = '\uFEFF  Old   Café \r\n\r\n[id_7]\r\nOLD CAFÉ\r\nStudio.*';
+  const draft = ['## Old Cafe\u0301', 'Studio One', '~~~', 'OLD\tCAFÉ [id_7] [id_7]', '~~~',
+    'Internal Studio.* notes TBD'].join('\r\n');
+  fs.writeFileSync(file, draft);
+  fs.writeFileSync(list, terms);
+  const args = ['review', '--markdown', file, '--avoid-terms', list, '--require-section', 'Timing'];
+  const json = run(...args, '--format', 'json');
+  assert.equal(json.status, 1, json.stderr);
+  assert.equal(json.stderr, '');
+  assert.deepEqual(JSON.parse(json.stdout).findings, [
+    {kind: 'avoided-term', line: 1, termLines: [1]},
+    {kind: 'avoided-term', line: 4, termLines: [1, 3]},
+    {kind: 'avoided-term', line: 6, termLines: [5]},
+    {kind: 'placeholder', line: 6, count: 1},
+    {kind: 'missing-section', requirement: 1},
+  ]);
+  const report = run(...args);
+  assert.equal(report.status, 1);
+  assert.match(report.stdout, /Line 4 — Matches --avoid-terms lines 1, 3/);
+  assert.match(report.stdout, /Line 6 — Matches --avoid-terms line 5/);
+  assert.doesNotMatch(report.stdout + report.stderr, /\bold\b|studio|id_7|internal|timing/i);
+  assert.equal(fs.readFileSync(list, 'utf8'), terms);
+  assert.equal(fs.readFileSync(file, 'utf8'), draft);
+});
+
+test('CLI review rejects unusable term lists before returning a report', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-bad-terms-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const file = path.join(temp, 'draft.md');
+  const list = path.join(temp, 'list.txt');
+  fs.writeFileSync(file, 'TBD');
+  const args = ['review', '--markdown', file, '--avoid-terms', list];
+  const hundred = Array.from({length: 100}, (_, i) => 'Example ' + i).join('\n');
+  for (const source of [' \r\n', 'Example\0', Buffer.from([0xff]), hundred + '\nExtra', 'x'.repeat(2 ** 21 + 1)]) {
+    fs.writeFileSync(list, source);
+    const invalid = run(...args);
+    assert.equal(invalid.status, 2);
+    assert.equal(invalid.stdout, '');
+    assert.doesNotMatch(invalid.stderr, /Example|Extra|TBD/);
+  }
+  fs.writeFileSync(file, 'Final draft');
+  fs.writeFileSync(list, hundred + '\nexample 99');
+  const clean = run(...args);
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.match(clean.stdout, /100 listed terms/);
+});
+
 test('CLI review requires each requested heading once and keeps titles out of reports', t => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-required-'));
   t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
@@ -2974,11 +3026,20 @@ test('CLI review checks only the edited project draft and keeps intake answers a
   assert.equal(clean.status, 0, clean.stderr);
   assert.deepEqual(JSON.parse(clean.stdout), {findings: []});
   assert.equal(run(...args, '--require-section', 'Revision cap').status, 0);
+  const terms = path.join(temp, 'terms.txt');
+  fs.writeFileSync(terms, 'Internal note\nTBC');
+  assert.equal(run(...args, '--avoid-terms', terms).status, 0);
   assert.equal(fs.readFileSync(file, 'utf8'), saved);
   const wrongMode = run('review', '--markdown', file);
   assert.equal(wrongMode.status, 2);
   assert.match(wrongMode.stderr, /--project/);
   assert.doesNotMatch(wrongMode.stderr, /Internal note/);
+  ui.fill('scope-output', scope({...sample, client: 'Client_7 [old]'}));
+  fs.writeFileSync(terms, 'Internal note\nClient_7 [old]');
+  fs.writeFileSync(file, (await save()).text);
+  const escaped = run(...args, '--avoid-terms', terms);
+  assert.equal(escaped.status, 1, escaped.stderr);
+  assert.deepEqual(JSON.parse(escaped.stdout).findings, [{kind: 'avoided-term', line: 3, termLines: [2]}]);
 });
 
 test('CLI review distinguishes bad inputs from findings and a clean draft', t => {

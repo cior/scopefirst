@@ -39,7 +39,29 @@ const prompts = [...Object.values(presets), common]
   .flatMap(prompt => [prompt, inline(prompt)]);
 export const presetPattern = new RegExp(prompts.map(text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'));
 
+function termKey(text: string): string {
+  return text.trim().normalize().toLowerCase().replace(/\s+/g, ' ');
+}
+
+type AvoidTerm = {line: number, literal: string, escaped: string};
+
+export function parseAvoidTerms(text: string): AvoidTerm[] {
+  if (text.includes('\0')) throw new Error('Use a plain text file for --avoid-terms');
+  const terms: AvoidTerm[] = [];
+  const seen = new Set<string>();
+  for (const [index, value] of text.split(/\r\n?|\n/).entries()) {
+    const literal = termKey(value);
+    if (!literal || seen.has(literal)) continue;
+    if (terms.length === 100) throw new Error('Use up to 100 distinct terms in --avoid-terms');
+    seen.add(literal);
+    terms.push({line: index + 1, literal, escaped: inline(literal)});
+  }
+  if (!terms.length) throw new Error('List at least one term in --avoid-terms');
+  return terms;
+}
+
 type Finding =
+  | {kind: 'avoided-term', line: number, termLines: number[]}
   | {kind: 'missing-section', requirement: number}
   | {kind: 'duplicate-section', requirement: number, line: number, firstLine: number}
   | {kind: 'empty-section', line: number}
@@ -49,7 +71,8 @@ type Finding =
   | {kind: 'timing', line: number, launchLine: number}
   | {kind: 'overlap', line: number, includedLine: number};
 
-export function reviewDraft(draft: string, required: ReadonlyMap<string, number> = new Map()): Finding[] {
+export function reviewDraft(draft: string, required: ReadonlyMap<string, number> = new Map(),
+  terms: readonly AvoidTerm[] = []): Finding[] {
   if (!draft.trim() || draft.includes('\0')) throw new Error('Choose a nonblank text draft');
   const findings: Finding[] = [];
   const firstLines = new Map<number, number>();
@@ -81,6 +104,15 @@ export function reviewDraft(draft: string, required: ReadonlyMap<string, number>
       findings.push({kind: 'empty-section', line});
       empty = emptySections.next().value;
     }
+    // Examples and headings are shared too. Report only positions in the two files.
+    if (terms.length) {
+      const key = termKey(text);
+      const termLines: number[] = [];
+      for (const {line: termLine, literal, escaped} of terms) {
+        if (key.includes(literal) || (escaped !== literal && key.includes(escaped))) termLines.push(termLine);
+      }
+      if (termLines.length) findings.push({kind: 'avoided-term', line, termLines});
+    }
     let count = 0;
     for (const match of draftPlaceholders(text)) count++;
     if (count) findings.push({kind: 'placeholder', line, count});
@@ -102,12 +134,15 @@ export function reviewDraft(draft: string, required: ReadonlyMap<string, number>
   return findings;
 }
 
-export function reviewText(findings: Finding[]): string {
+export function reviewText(findings: Finding[], termCount = 0): string {
+  if (!findings.length && termCount) return `Checked ${termCount} listed ${termCount === 1 ? 'term' : 'terms'}. No matches or other review findings.\n`;
   if (!findings.length) return 'No matching placeholders, preset prompts, empty sections, timing differences, overlapping items or unclosed code blocks found.\n';
   return findings.map(finding => {
     if (finding.kind === 'missing-section') return `Missing section for --require-section #${finding.requirement}`;
     const prefix = 'Line ' + finding.line + ' — ';
     switch (finding.kind) {
+      case 'avoided-term': return prefix + 'Matches --avoid-terms ' +
+        (finding.termLines.length === 1 ? 'line ' : 'lines ') + finding.termLines.join(', ');
       case 'duplicate-section': return prefix + `Repeated heading for --require-section #${finding.requirement}, first seen on line ${finding.firstLine}`;
       case 'empty-section': return prefix + 'Empty section. Add content or remove the heading';
       case 'unclosed-fence': return prefix + 'Close the code block that starts here';
