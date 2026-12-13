@@ -456,6 +456,72 @@ for (const standalone of [false, true]) {
     assert.equal(get('scope-output').value, 'Next draft');
   });
 
+  test(page + ' reviews names in selected template answers before generating a scope', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {save} = projectFiles(ui);
+    const clientLine = '  📦 OLD   Cafe\u0301 files  ';
+    const projectLine = 'Publish [site_2]';
+    const answer = ['Design', '', clientLine, 'Old Café again', projectLine].join('\n');
+    fill('client', ' Old Café ');
+    fill('project', '[Site_2]');
+    fill('deliverables', answer);
+    get('template').open = true;
+    const warnings = get('reuse-deliverables-names');
+    assert.equal(warnings.childElementCount, 0);
+    get('reuse-deliverables').click();
+    assert.deepEqual([...warnings.children].map(button => button.textContent),
+      ['Review client name on line 3', 'Review project name on line 5']);
+    const firstButton = warnings.firstElementChild;
+    fill('revisions', 'Two rounds');
+    assert.equal(warnings.firstElementChild, firstButton);
+    const field = get('deliverables');
+    for (const [index, line] of [clientLine, projectLine].entries()) {
+      warnings.children[index].click();
+      assert.ok(field.closest('details').open);
+      assert.equal(window.document.activeElement, field);
+      assert.equal(field.value.slice(field.selectionStart, field.selectionEnd), line);
+    }
+    const template = JSON.parse((await save('save-template')).text);
+    assert.deepEqual(Object.values(template.fields).filter(Boolean), [answer]);
+    assert.equal(template.draft, null);
+    fill('deliverables', 'Standard files');
+    assert.ok(!get('reuse-deliverables').checked);
+    assert.equal(warnings.childElementCount, 0);
+    get('reuse-deliverables').click();
+    assert.equal(warnings.childElementCount, 0);
+  });
+
+  test(page + ' groups names on one line and clears review buttons when reuse is canceled', async t => {
+    const {get, fill, window} = await openUi(t, standalone);
+    const line = 'Launch site for Acme Bakery';
+    fill('included', line);
+    fill('provider', 'Acme Bakery');
+    get('reuse-included').click();
+    assert.equal(get('reuse-included-names').childElementCount, 0);
+    fill('client', 'Acme Bakery');
+    fill('project', 'Launch site');
+    get('new-project').click();
+    const warnings = get('keep-included-names');
+    get('keep-included').click();
+    assert.equal(warnings.childElementCount, 1);
+    assert.equal(warnings.textContent, 'Review client and project names on line 1');
+    warnings.firstElementChild.click();
+    assert.equal(window.document.activeElement, get('included'));
+    assert.equal(get('included').selectionEnd, line.length);
+    assert.ok(!get('project-confirm').hidden);
+    get('keep-included').click();
+    assert.equal(warnings.childElementCount, 0);
+    get('keep-included').click();
+    get('cancel-project').click();
+    assert.equal(get('keep-included-names'), null);
+    assert.equal(get('included').value, line);
+    get('reuse-included').click();
+    assert.equal(get('reuse-included-names').childElementCount, 1);
+    fill('client', 'Another client');
+    assert.equal(get('reuse-included-names').childElementCount, 0);
+  });
+
   test(page + ' rejects stale or oversized new project selections without replacing work', async t => {
     const ui = await openUi(t, standalone);
     const {get, fill} = ui;

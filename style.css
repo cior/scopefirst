@@ -28,6 +28,8 @@
 #fill-preview strong{display:block;margin-bottom:6px}
 #save-template:disabled{color:#67746c;background:#f7f6f1;cursor:default}
 #template-status:empty{display:none}
+.answer-names:not(:empty){margin:0 0 6px 20px}
+.answer-names .secondary{background:#fff4df;color:#69431e;border-color:#d9b891}
 .previous{margin:16px 0;padding:12px 14px;border-radius:8px;background:#f4f7f0}
 .previous summary{font-size:13px}
 .previous p{color:#455a4b;font-size:12px;line-height:1.5;margin:8px 0}

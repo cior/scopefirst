@@ -120,6 +120,8 @@ Changing the client name alone leaves the other intake answers and private chang
 
 Leave every box unchecked to start blank. To keep a standard revision cap, for example, check **Revision cap** and review the exact text. You can also keep included work, deliverables, exclusions and assumptions. Each checked answer carries over in full, including any private details it contains. Template selections stay separate.
 
+Check the [name warnings](#check-for-names-in-answers-you-plan-to-reuse) before starting over. Editing an answer closes the preview. Choose **New project…** again to review the revised wording.
+
 Choose **Cancel** to keep working or **Start new project** to clear both drafts, comparisons, required headings, phrase lists, private change notes and all unselected answers. You can’t undo this. The page downloads nothing during the switch. Any answers you keep count as unsaved work.
 
 ## Reuse selected answers for another project
@@ -133,6 +135,14 @@ Choose **Open project…** and select the template. If you've already entered a 
 Choose **Create scope** again after filling blanks. As with a manual intake edit, an edited or reopened outline moves to **Previous scope** and replaces any earlier draft there. Copy any earlier wording you still need before filling blanks.
 
 To start fresh instead, save any work you want to keep and choose **Replace current work**. This loads only the template answers and clears both drafts and all other fields, including change notes. The fill option is available only for files containing reusable answers with no draft or other data.
+
+### Check for names in answers you plan to reuse
+
+Suppose the client is Acme Bakery and the second line of **Deliverables** says “Acme Bakery logo files”. Select **Deliverables** under **Save a reusable template** or **New project…**. Choose **Review client name on line 2** to select that line in the intake. Edit the wording, then select the answer again to recheck it.
+
+Each selected answer gets a button for the first line that mentions the current client name and the first that mentions the project name. If both appear on the same line, one button covers both. This works before you create a scope and requires no phrase list.
+
+The check looks for each full name within a single line, ignoring case and extra spaces. Short names can match inside longer words. It can miss nicknames and names split across lines. The buttons never change the text or block reuse. Review the entire answer for other private details.
 
 ## Check edits against the intake
 

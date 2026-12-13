@@ -1191,6 +1191,37 @@
   const templateStatus = get('template-status');
   const templateButton = get('save-template');
   const templateFields = ['included', 'deliverables', 'excluded', 'revisions', 'assumptions'];
+  function reviewAnswerNames(field, warning) {
+    let client = Scopebox.termKey(get('client').value);
+    let project = Scopebox.termKey(get('project').value);
+    if (!client && !project) return;
+    // Intake answers are plain text. Select the original line even if normalization changes its length.
+    let number = 0;
+    for (const match of field.value.matchAll(/([^\n]*)(?:\n|$)/g)) {
+      number++;
+      const key = Scopebox.termKey(match[1]);
+      const hasClient = client && key.includes(client);
+      const hasProject = project && key.includes(project);
+      if (!hasClient && !hasProject) continue;
+      const names = hasClient && hasProject ? 'client and project names' : hasClient ? 'client name' : 'project name';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'secondary';
+      button.textContent = `Review ${names} on line ${number}`;
+      const start = match.index;
+      const end = start + match[1].length;
+      button.addEventListener('click', () => {
+        const details = field.closest('details');
+        if (details) details.open = true;
+        field.focus();
+        field.setSelectionRange(start, end);
+      });
+      warning.append(button);
+      if (hasClient) client = '';
+      if (hasProject) project = '';
+      if (!client && !project) break;
+    }
+  }
   function answerOption(id, prefix, container, onChange) {
     const field = get(id);
     const label = document.createElement('label');
@@ -1201,12 +1232,20 @@
     label.append(choice, field.labels[0].textContent.trim());
     const preview = document.createElement('pre');
     preview.id = prefix === 'reuse-' ? 'preview-' + id : choice.id + '-preview';
-    choice.setAttribute('aria-describedby', preview.id);
-    container.append(label, preview);
+    const warning = document.createElement('div');
+    warning.id = choice.id + '-names';
+    warning.className = 'answer-names';
+    warning.setAttribute('role', 'status');
+    choice.setAttribute('aria-describedby', warning.id + ' ' + preview.id);
+    container.append(label, warning, preview);
     function refresh() {
       choice.disabled = !field.value.trim();
+      // Unrelated intake edits should not rescan or announce an unchanged selection.
+      if (choice.checked && !preview.hidden && preview.textContent === field.value) return;
       preview.hidden = !choice.checked;
       preview.textContent = choice.checked ? field.value : '';
+      warning.replaceChildren();
+      if (choice.checked) reviewAnswerNames(field, warning);
     }
     refresh();
     choice.addEventListener('change', onChange ?? refresh);
