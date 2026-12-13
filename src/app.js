@@ -192,7 +192,6 @@
   });
   function showScope(draft, {reopened = false} = {}) {
     clearUndo();
-    if (reopened) resetRequired();
     generatedDraft = reopened ? null : draft;
     intakeDraft = reopened && draft !== null ? outlineFromIntake() : generatedDraft;
     get('compare-intake').hidden = intakeDraft === null;
@@ -222,6 +221,7 @@
     changes.replaceChildren();
     comparisonStatus.textContent = '';
     get('comparison').hidden = true;
+    get('resume-previous').textContent = get('results').hidden ? 'Resume editing' : 'Swap drafts';
     compare.hidden = previous.hidden || get('results').hidden;
     compare.setAttribute('aria-expanded', 'false');
     compare.textContent = 'Compare drafts';
@@ -704,12 +704,33 @@
   function keepEdits(nextDraft) {
     const current = scopeOutput.value;
     if (!current.trim() || current === generatedDraft || current === nextDraft) return;
+    setPrevious(current);
+  }
+  function setPrevious(current) {
     previousUnsaved = current !== savedDraft && current !== markdownCopy;
     previousOutput.value = current;
     previousStatus.textContent = '';
     previous.hidden = false;
     previous.open = true;
   }
+  get('resume-previous').addEventListener('click', () => {
+    if (previous.hidden) return;
+    cancelPendingOpen();
+    const draft = previousOutput.value;
+    const backedUp = !previousUnsaved;
+    const current = currentDraft();
+    if (current === null) clearPrevious();
+    else setPrevious(current);
+    // Carry the earlier download with the draft, after checking the outgoing copy.
+    if (backedUp) markdownCopy = draft;
+    showScope(draft, {reopened: true});
+    // Swapping back to an untouched outline must not displace the other draft on regeneration.
+    if (draft === intakeDraft) generatedDraft = draft;
+    updateUnsaved();
+    get('restore-status').textContent = 'Check this draft against your current intake before sharing.';
+    scopeOutput.focus();
+    scopeOutput.setSelectionRange(0, 0);
+  });
   get('copy-previous').addEventListener('click', () => copy(previousOutput, previousStatus));
   get('download-previous').addEventListener('click', () => {
     if (previous.hidden) return;
@@ -1063,6 +1084,7 @@
     if (fresh && !projectBlob(answers, null, status)) return;
     clearPrevious();
     for (const id of fields) get(id).value = answers[id];
+    resetRequired();
     showScope(draft, {reopened: true});
     savedAnswers = fresh ? blankAnswers() : values();
     savedDraft = currentDraft();

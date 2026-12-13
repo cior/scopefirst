@@ -156,6 +156,12 @@ Insertion requires a unique heading in the earlier draft and room within the 100
 
 ## Reuse wording after an intake change
 
+If you edited a draft by hand and then changed **Timing**, open **Previous scope** and choose **Resume editing**. The earlier text moves back into the editor, even with an incomplete intake. Your new answers and private change notes stay in place. The text still has the old date. Update it by hand or use **Compare with intake** when the intake is complete.
+
+If you already created another scope, choose **Swap drafts** to put the earlier text in the editor and the current text in **Previous scope**. Choose it again to switch back. Switching clears comparisons, excerpt selections and the last undo action. **Save project** includes only the draft in the editor. Choose **Download previous Markdown** to keep the other version separately.
+
+### Copy just part of the earlier draft
+
 Suppose you edited the scope to clarify a handoff and the client changes the deadline. Update **Timing** and choose **Create scope**. The new outline uses the new deadline. Open **Previous scope** to select the handoff wording and paste it into the new outline. **Copy previous scope** copies the entire earlier draft.
 
 The page keeps one previous draft when you revise intake answers or regenerate a scope. It keeps edited or reopened drafts, so regenerating untouched outlines won't displace your edits. The previous draft stays out of project files and current scope exports. Use **Download previous Markdown** to keep it separately.
