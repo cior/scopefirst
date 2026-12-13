@@ -9,7 +9,7 @@ const referenceUsage = '[' + referenceOptions.map(option => '--' + option + ' FI
 const help = `scopefirst ui --out scopefirst-ui.html
 scopefirst questions --project FILE [--topic NAME ...] [--format text|json] [--out FILE]
   Topics: ${topicNames.join(', ')}
-scopefirst export --project FILE [--require-section TITLE ...] ${referenceUsage} [--strict] [--avoid-terms FILE] [--avoid-project FILE] [--format md|html] [--out FILE]
+scopefirst export (--markdown FILE | --project FILE) [--require-section TITLE ...] ${referenceUsage} [--strict] [--avoid-terms FILE] [--avoid-project FILE] [--format md|html] [--out FILE]
   --require-section requires exactly one nonempty ## section with that title in the full export.
   For export and review, require every distinct ## title from one earlier draft or regenerated intake.
 scopefirst excerpt (--markdown FILE | --project FILE) (--section TITLE | --section-at LINE TITLE) ... [--strict] [--avoid-terms FILE] [--avoid-project FILE] [--format md|html] [--out FILE]
@@ -138,7 +138,7 @@ function firstTermMatch(parts: DraftPart[], checks: PhraseChecks) {
   if (!checks.terms.length && !checks.names.length) return;
   for (const {line, text} of parts) {
     const readFence = createFenceReader();
-    for (const [offset, value] of text.split('\n').entries()) {
+    for (const [offset, value] of text.split(/\r\n?|\n/).entries()) {
       if (!value) continue;
       const matches = phraseFindings(value, line + offset, !!readFence(value), checks);
       if (matches.length) return reviewText(matches);
@@ -153,7 +153,7 @@ try {
    questions: ['project', 'topic', 'format', 'out'],
    compare: ['before-markdown', 'before-project', 'before-intake', 'after-markdown', 'after-project', 'after-intake', 'section', 'format'],
    review: ['markdown', 'project', 'require-section', ...referenceOptions, 'avoid-terms', 'avoid-project', 'format'],
-   export: ['project', 'require-section', ...referenceOptions, 'strict', 'avoid-terms', 'avoid-project', 'format', 'out'],
+   export: ['markdown', 'project', 'require-section', ...referenceOptions, 'strict', 'avoid-terms', 'avoid-project', 'format', 'out'],
    excerpt: ['markdown', 'project', 'section', 'section-at', 'strict', 'avoid-terms', 'avoid-project', 'format', 'out'],
    outline: ['preset', 'client', 'agency', 'out'],
    change: ['client', 'agency', 'item', 'impact', 'fee', 'avoid-terms', 'avoid-project'],
@@ -259,7 +259,12 @@ try {
    const format = flags.format ?? 'md';
    if (format !== 'md' && format !== 'html') throw new Error('Use --format md or html');
    if (command === 'excerpt' && !titles.size && !atLines.size) throw new Error('Choose at least one --section TITLE or --section-at LINE TITLE');
-   const source = command === 'excerpt' ? inputDraft() : readDraft(req('project'));
+   const source = inputDraft();
+   // A full export includes the preamble. Reject likely project data even if the JSON is incomplete.
+   if (command === 'export' && flags.markdown &&
+       (!source.trim() || source.includes('\0') || /^\s*(?:\{\s*"|<!doctype\s+html\b|<html\b)/i.test(source))) {
+     throw new Error('Choose a nonempty Markdown scope saved as UTF-8 text');
+   }
    const parts = command === 'excerpt' ? excerptSections(source, titles, atLines) : [{line: 1, text: source}];
    const checks = readChecks();
    let match: string | undefined;

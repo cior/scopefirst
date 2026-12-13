@@ -431,7 +431,7 @@ node dist/cli.js export --project scopefirst-project.json --strict --out scope.m
 node dist/cli.js excerpt --markdown scope.md --section Deliverables --section 'Not included' --strict --format html --out handoff.html
 ```
 
-For example, if both selected sections list the same logo, the second command stops and points to both lines in `scope.md`. A `TBD` in an unselected **Budget** section leaves the excerpt available. The full export checks the entire saved draft.
+For example, if both selected sections list the same logo, the second command stops and points to both lines in `scope.md`. A `TBD` in an unselected **Budget** section leaves the excerpt available. The full export checks the entire draft, including text before the first heading.
 
 A strict excerpt also stops if a selected section starts inside an HTML comment, even when the opening marker is outside the selection. Comments confined to omitted sections leave the excerpt available.
 
@@ -503,6 +503,19 @@ Count lines from 1 in the draft, including blank lines. For a saved project, cou
 Use one UTF-8 file up to 2 MiB with at most 100 named sections. If a requested heading is missing or ambiguous, a selection repeats, or a code fence is left open, the command exits with code 2 without writing an excerpt.
 
 Markdown is the default. Use `--format html` for printable HTML. Omit `--out` for standard output or choose a new filename to avoid overwriting existing work.
+
+### Turn a Markdown scope into printable HTML
+
+If you edited `scope.md` in a text editor, export it directly. The first command creates printable HTML. The second checks the whole draft and requires a **Deliverables** section before writing the file.
+
+```sh
+node dist/cli.js export --markdown scope.md --format html --out scope.html
+node dist/cli.js export --markdown scope.md --strict --require-section Deliverables --format html --out checked.html
+```
+
+The export includes the title, introduction and all sections. Use [`excerpt`](#share-selected-sections-from-the-command-line) to share only part of the draft. You can also check for [old names](#check-names-from-a-previous-project) or [headings from an earlier scope](#keep-the-headings-from-an-earlier-scope).
+
+Choose either `--markdown` or `--project`. Use a nonblank UTF-8 file up to 2 MiB. Markdown output preserves line endings and spaces and drops a leading UTF-8 byte order mark. Review the text before sharing. Without `--strict`, even internal HTML comments can appear in the printable document.
 
 ### Export an edited scope from a saved project
 

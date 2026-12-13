@@ -3981,6 +3981,76 @@ test('CLI export matches both page downloads after edits without restoring priva
   assert.equal(fs.readFileSync(input, 'utf8'), file.text);
 });
 
+test('CLI exports full Markdown including the introduction, original line endings and fenced examples', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-full-md-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const input = path.join(temp, 'draft.md');
+  const output = path.join(temp, 'print.html');
+  const draft = '# Café\r\nIntro **text**  \r\n## Work\r\n- Sign\r\n~~~\r\n## Work\r\n<example>\r\n~~~\r\n';
+  fs.writeFileSync(input, '\uFEFF' + draft);
+  const args = ['export', '--markdown', input, '--strict', '--require-section', 'Work'];
+  const md = run(...args);
+  assert.equal(md.status, 0, md.stderr);
+  assert.equal(md.stdout, draft);
+  const html = run(...args, '--format', 'html', '--out', output);
+  assert.equal(html.status, 0, html.stderr);
+  assert.equal(fs.readFileSync(output, 'utf8'), renderHtml(draft));
+  assert.equal(run(...args, '--out', input).status, 2);
+  assert.equal(fs.readFileSync(input, 'utf8'), '\uFEFF' + draft);
+  fs.writeFileSync(input, 'One short paragraph.');
+  assert.equal(run('export', '--markdown', input).stdout, 'One short paragraph.');
+});
+
+test('CLI checks the whole Markdown file before printing or creating an export', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-check-md-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const input = path.join(temp, 'draft.md');
+  const terms = path.join(temp, 'terms.txt');
+  const reference = path.join(temp, 'earlier.md');
+  const output = path.join(temp, 'print.html');
+  const draft = '# Scope\rOld **Studio**\r<!-- Internal -->\r## Work\r- Sign';
+  fs.writeFileSync(input, draft);
+  fs.writeFileSync(terms, 'Old Studio');
+  fs.writeFileSync(reference, '## Timing\nInternal date');
+  const args = ['export', '--markdown', input];
+  assert.equal(run(...args).stdout, draft);
+  assert.equal(run(...args, '--strict').stdout, '');
+  for (const [options, message] of [
+    [['--strict'], /Line 3 .*HTML comment/],
+    [['--avoid-terms', terms], /Line 2 .*--avoid-terms line 1/],
+    [['--require-from-markdown', reference], /Missing section for reference line 1/],
+  ]) {
+    const result = run(...args, ...options, '--format', 'html', '--out', output);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, message);
+    assert.doesNotMatch(result.stderr, /Studio|Internal date|Timing/);
+    assert.equal(result.stdout, '');
+    assert.equal(fs.existsSync(output), false);
+  }
+});
+
+test('CLI refuses ambiguous sources and unusable Markdown before full export', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-invalid-md-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const input = path.join(temp, 'draft.md');
+  const output = path.join(temp, 'copy.md');
+  const args = ['export', '--markdown', input, '--out', output];
+  const project = JSON.parse((await projectFiles(await openUi(t, true)).save()).text);
+  project.fields.change = 'Internal note';
+  for (const source of [JSON.stringify(project), '{"fields":"Internal note"', '<html>Internal note',
+    '  \n', 'Internal note\0', Buffer.from([0xff]), 'x'.repeat(2 * 1024 * 1024 + 1)]) {
+    fs.writeFileSync(input, source);
+    const result = run(...args);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.doesNotMatch(result.stderr, /Internal note/);
+    assert.equal(fs.existsSync(output), false);
+  }
+  assert.match(run(...args, '--project', input).stderr, /exactly one/);
+  assert.match(run(...args, '--markdown', input).stderr, /Invalid option/);
+  assert.equal(fs.existsSync(output), false);
+});
+
 test('CLI export rejects unusable projects without writing output or echoing project data', async t => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-invalid-'));
   t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
@@ -4006,7 +4076,7 @@ test('CLI export rejects unusable projects without writing output or echoing pro
     assert.doesNotMatch(result.stderr, /Internal note/);
     assert.equal(fs.existsSync(output), false);
   }
-  assert.match(run('export').stderr, /--project is required/);
+  assert.match(run('export').stderr, /exactly one of --markdown or --project/);
   assert.match(run('export', '--project', input, '--format', 'pdf').stderr, /md or html/);
 });
 
