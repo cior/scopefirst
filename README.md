@@ -22,6 +22,14 @@ Edit the text under **Project scope**. If you started with a CLI outline, choose
 
 Use **Download Markdown** to keep the edited scope. Line endings are normalized to LF. The page does not reconstruct intake answers from Markdown. Save edits before filling in the intake because entering client, studio or project names clears the draft. To resume with intake answers and notes, use a saved JSON project.
 
+## Check a reused draft for old names
+
+Open **Check for old names and phrases** and enter the previous client's name, project name or internal labels, one per line. Choose **Select next matching line** to highlight a whole line in the draft. For example, if the first two phrases appear together on line 8, the editor counts one matching line and reports "Draft line 8 matches list lines 1, 2."
+
+The count updates as you edit. Selection starts after the current selection and wraps to the top. The check uses the same [matching rules as the CLI](#catch-an-old-client-name-before-sharing), including headings and fenced examples. Enter up to 100 distinct phrases. A short phrase can match inside a longer word, and a name split across lines can go undetected.
+
+**Review the draft before sharing.** Exports keep the text you wrote, including any matches. The phrase list itself stays out of saves and exports. It survives regeneration in this tab. Choose **Clear phrases** to remove it. Changing the client, studio or project name or replacing the project also clears the list.
+
 ## Find placeholders before sharing
 
 If the draft says “Fixed fee, travel TBD”, choose **Select next placeholder** to highlight just “TBD” for editing. The button starts at the end of your selection and wraps to the top. The count updates as you edit and when you reopen a project. Each occurrence counts separately, so a tentative date repeated in the brief and the timing section appears twice.
@@ -100,7 +108,7 @@ Changing the client name alone leaves the other intake answers and private chang
 
 Leave every box unchecked to start blank. To keep a standard revision cap, for example, check **Revision cap** and review the exact text. You can also keep included work, deliverables, exclusions and assumptions. Each checked answer carries over in full, including any private details it contains. Template selections stay separate.
 
-Choose **Cancel** to keep working or **Start new project** to clear both drafts, comparisons, required headings, private change notes and all unselected answers. You can’t undo this. The page downloads nothing during the switch. Any answers you keep count as unsaved work.
+Choose **Cancel** to keep working or **Start new project** to clear both drafts, comparisons, required headings, phrase lists, private change notes and all unselected answers. You can’t undo this. The page downloads nothing during the switch. Any answers you keep count as unsaved work.
 
 ## Reuse selected answers for another project
 

@@ -28,7 +28,7 @@
       <p id="fill-hint">Filling blanks keeps your other answers and change notes. Create the scope again afterward. An edited or reopened draft moves to Previous scope, replacing any earlier draft.</p>
       <button type="button" class="secondary" id="fill-blanks" aria-describedby="fill-summary fill-hint">Fill blank answers</button>
     </div>
-    <p id="replace-hint">This replaces your intake and clears both drafts and private change notes. Save the project and download any previous scope you need first. You can’t undo this.</p>
+    <p id="replace-hint">This replaces your intake and clears both drafts, review lists and private change notes. Save the project and download any previous scope you need first. You can’t undo this.</p>
     <button type="button" class="secondary" id="replace-project" aria-describedby="project-status replace-hint">Replace current work</button>
     <button type="button" class="link" id="cancel-project">Cancel</button>
   </div>
@@ -127,6 +127,14 @@
     <label>New position<select id="move-target" autocomplete="off"></select></label>
     <button type="button" class="secondary" id="move-apply" disabled>Move section</button>
   </div>
+</details>
+<details class="previous" id="phrase-review">
+  <summary>Check for old names and phrases <span id="phrase-status" role="status"></span></summary>
+  <p id="phrase-hint">Enter a previous client’s name or an internal label, one phrase per line. This list stays in this tab. Saves and exports still include any matches in the draft.</p>
+  <label>Phrases to check<textarea id="phrases" rows="3" aria-describedby="phrase-hint" autocomplete="off" spellcheck="false"></textarea></label>
+  <button type="button" id="next-phrase" class="secondary" aria-describedby="phrase-status" hidden>Select next matching line</button>
+  <button type="button" id="clear-phrases" class="link" hidden>Clear phrases</button>
+  <p id="phrase-location" role="status"></p>
 </details>
 <details class="previous" id="required-review">
   <summary>Check required sections <span id="required-status" role="status"></span></summary>

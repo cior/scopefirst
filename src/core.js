@@ -78,6 +78,36 @@ function firstScopeOverlap(input) {
     }
     return null;
 }
+function termKey(text) {
+    return text.trim().normalize().toLowerCase().replace(/\s+/g, ' ');
+}
+function parseAvoidTerms(text) {
+    if (text.includes('\0'))
+        throw new Error('Use plain text for the phrase list.');
+    const terms = [];
+    const seen = new Set();
+    for (const [index, value] of text.split(/\r\n?|\n/).entries()) {
+        const literal = termKey(value);
+        if (!literal || seen.has(literal))
+            continue;
+        if (terms.length === 100)
+            throw new Error('Check up to 100 distinct phrases at a time.');
+        seen.add(literal);
+        terms.push({ line: index + 1, literal, escaped: inline(literal) });
+    }
+    if (!terms.length)
+        throw new Error('List at least one phrase to check.');
+    return terms;
+}
+function matchingTermLines(text, terms) {
+    const key = termKey(text);
+    const termLines = [];
+    for (const { line: termLine, literal, escaped } of terms) {
+        if (key.includes(literal) || (escaped !== literal && key.includes(escaped)))
+            termLines.push(termLine);
+    }
+    return termLines;
+}
 function draftPlaceholders(draft) {
     // Match inside sentences, but leave ordinary phrases like "to agree on dates" alone.
     return draft.matchAll(/(?<![\p{L}\p{M}\p{N}_])(?:tbd|tbc|to[ \t]+be[ \t]+(?:agreed|confirmed|decided|determined)|to[ \t]+agree(?=\.?[ \t]*$))(?![\p{L}\p{M}\p{N}_])/gimu);
@@ -464,5 +494,5 @@ ${blocks.join('\n')}
 }
 const checklist = ['Confirm the project goal and intended audience.', 'List deliverables and explicit exclusions.', 'Identify stakeholders and existing assets.', 'Agree a launch window and any revision cap.', 'Record assumptions, pricing, and how change requests are handled.', 'Review the editable outline together before work begins.'];
 
-globalThis.Scopebox = Object.freeze({createFenceReader, sectionHeading, draftSections, sectionChanges, emptyDraftSections, scope, changeMessage, renderHtml, intakeQuestions, firstScopeOverlap, firstDraftOverlap, draftOverlaps, draftTimingMismatch, draftPlaceholders, projectSpec, parseProject, presetPattern: /\[Describe the website audience and purpose\]|\\\[Describe the website audience and purpose\\\]|\[List pages and included design work\]|\\\[List pages and included design work\\\]|\[List pages and handoff materials\]|\\\[List pages and handoff materials\\\]|\[Describe the users and problem\]|\\\[Describe the users and problem\\\]|\[List agreed workflows and integrations\]|\\\[List agreed workflows and integrations\\\]|\[List features and handoff materials\]|\\\[List features and handoff materials\\\]|\[Describe the ongoing support objective\]|\\\[Describe the ongoing support objective\\\]|\[List recurring services and service window\]|\\\[List recurring services and service window\\\]|\[List recurring outputs and reporting cadence\]|\\\[List recurring outputs and reporting cadence\\\]|\[Describe the audit objective and boundaries\]|\\\[Describe the audit objective and boundaries\\\]|\[List the systems and review activities\]|\\\[List the systems and review activities\\\]|\[List findings and review materials\]|\\\[List findings and review materials\\\]|\[List exclusions\]|\\\[List exclusions\\\]|\[List assumptions\]|\\\[List assumptions\\\]|\[Agree revision cap\]|\\\[Agree revision cap\\\]/});
+globalThis.Scopebox = Object.freeze({parseAvoidTerms, matchingTermLines, createFenceReader, sectionHeading, draftSections, sectionChanges, emptyDraftSections, scope, changeMessage, renderHtml, intakeQuestions, firstScopeOverlap, firstDraftOverlap, draftOverlaps, draftTimingMismatch, draftPlaceholders, projectSpec, parseProject, presetPattern: /\[Describe the website audience and purpose\]|\\\[Describe the website audience and purpose\\\]|\[List pages and included design work\]|\\\[List pages and included design work\\\]|\[List pages and handoff materials\]|\\\[List pages and handoff materials\\\]|\[Describe the users and problem\]|\\\[Describe the users and problem\\\]|\[List agreed workflows and integrations\]|\\\[List agreed workflows and integrations\\\]|\[List features and handoff materials\]|\\\[List features and handoff materials\\\]|\[Describe the ongoing support objective\]|\\\[Describe the ongoing support objective\\\]|\[List recurring services and service window\]|\\\[List recurring services and service window\\\]|\[List recurring outputs and reporting cadence\]|\\\[List recurring outputs and reporting cadence\\\]|\[Describe the audit objective and boundaries\]|\\\[Describe the audit objective and boundaries\\\]|\[List the systems and review activities\]|\\\[List the systems and review activities\\\]|\[List findings and review materials\]|\\\[List findings and review materials\\\]|\[List exclusions\]|\\\[List exclusions\\\]|\[List assumptions\]|\\\[List assumptions\\\]|\[Agree revision cap\]|\\\[Agree revision cap\\\]/});
 })();

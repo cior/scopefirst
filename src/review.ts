@@ -1,4 +1,5 @@
-import {createFenceReader, draftOverlaps, draftPlaceholders, draftTimingMismatch, emptyDraftSections, inline, sectionHeading} from './core.js';
+import {type AvoidTerm, matchingTermLines, createFenceReader, draftOverlaps, draftPlaceholders, draftTimingMismatch, emptyDraftSections, inline, sectionHeading} from './core.js';
+export {parseAvoidTerms} from './core.js';
 
 const presets = {
   website: {
@@ -38,27 +39,6 @@ const prompts = [...Object.values(presets), common]
   .flatMap(group => Object.values(group))
   .flatMap(prompt => [prompt, inline(prompt)]);
 export const presetPattern = new RegExp(prompts.map(text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'));
-
-function termKey(text: string): string {
-  return text.trim().normalize().toLowerCase().replace(/\s+/g, ' ');
-}
-
-type AvoidTerm = {line: number, literal: string, escaped: string};
-
-export function parseAvoidTerms(text: string): AvoidTerm[] {
-  if (text.includes('\0')) throw new Error('Use a plain text file for --avoid-terms');
-  const terms: AvoidTerm[] = [];
-  const seen = new Set<string>();
-  for (const [index, value] of text.split(/\r\n?|\n/).entries()) {
-    const literal = termKey(value);
-    if (!literal || seen.has(literal)) continue;
-    if (terms.length === 100) throw new Error('Use up to 100 distinct terms in --avoid-terms');
-    seen.add(literal);
-    terms.push({line: index + 1, literal, escaped: inline(literal)});
-  }
-  if (!terms.length) throw new Error('List at least one term in --avoid-terms');
-  return terms;
-}
 
 type Finding =
   | {kind: 'avoided-term', line: number, termLines: number[]}
@@ -106,11 +86,7 @@ export function reviewDraft(draft: string, required: ReadonlyMap<string, number>
     }
     // Examples and headings are shared too. Report only positions in the two files.
     if (terms.length) {
-      const key = termKey(text);
-      const termLines: number[] = [];
-      for (const {line: termLine, literal, escaped} of terms) {
-        if (key.includes(literal) || (escaped !== literal && key.includes(escaped))) termLines.push(termLine);
-      }
+      const termLines = matchingTermLines(text, terms);
       if (termLines.length) findings.push({kind: 'avoided-term', line, termLines});
     }
     let count = 0;

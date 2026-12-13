@@ -81,6 +81,7 @@
     updateTiming();
     updateMatchCounts();
     updateRequired();
+    updatePhrases();
   }
   let currentOverlap;
   const nextOverlap = get('next-overlap');
@@ -144,17 +145,18 @@
       if (status.textContent !== text) status.textContent = text;
     }
   }
+  function nextMatch(results) {
+    const from = scopeOutput.selectionEnd;
+    let first;
+    for (const match of results) {
+      first ??= match;
+      if (match.index >= from) return match;
+    }
+    return first;
+  }
   for (const [kind, {find}] of Object.entries(matches)) {
     get('next-' + kind).addEventListener('click', () => {
-      const from = scopeOutput.selectionEnd;
-      let target;
-      for (const match of find(scopeOutput.value)) {
-        target ??= match;
-        if (match.index >= from) {
-          target = match;
-          break;
-        }
-      }
+      const target = nextMatch(find(scopeOutput.value));
       if (!target) return;
       scopeOutput.focus();
       const text = target.heading ?? target[0];
@@ -335,12 +337,65 @@
     });
     return button;
   }
+  const phrases = get('phrases');
+  const phraseStatus = get('phrase-status');
+  const nextPhrase = get('next-phrase');
+  const phraseLocation = get('phrase-location');
+  function* matchingLines(terms) {
+    // Textarea values use LF. Keep original offsets even when normalization changes length.
+    let number = 0;
+    for (const match of scopeOutput.value.matchAll(/([^\n]*)(?:\n|$)/g)) {
+      number++;
+      if (!match[1]) continue;
+      const rows = Scopebox.matchingTermLines(match[1], terms);
+      if (rows.length) yield {number, rows, index: match.index, end: match.index + match[1].length};
+    }
+  }
+  function updatePhrases() {
+    phraseLocation.textContent = '';
+    nextPhrase.hidden = true;
+    nextPhrase.onclick = null;
+    get('clear-phrases').hidden = !phrases.value;
+    if (!phrases.value.trim()) {
+      phraseStatus.textContent = '';
+      return;
+    }
+    let terms;
+    try {
+      terms = Scopebox.parseAvoidTerms(phrases.value);
+    } catch (error) {
+      phraseStatus.textContent = error.message;
+      return;
+    }
+    let count = 0;
+    for (const line of matchingLines(terms)) count++;
+    const summary = count + (count === 1 ? ' matching line' : ' matching lines');
+    if (phraseStatus.textContent !== summary) phraseStatus.textContent = summary;
+    if (!count) return;
+    nextPhrase.hidden = false;
+    nextPhrase.onclick = () => {
+      const target = nextMatch(matchingLines(terms));
+      if (!target) return;
+      const label = target.rows.length === 1 ? 'list line' : 'list lines';
+      phraseLocation.textContent = `Draft line ${target.number} matches ${label} ${target.rows.join(', ')}.`;
+      scopeOutput.focus();
+      scopeOutput.setSelectionRange(target.index, target.end);
+    };
+  }
+  phrases.addEventListener('input', updatePhrases);
+  get('clear-phrases').addEventListener('click', () => {
+    phrases.value = '';
+    updatePhrases();
+    phrases.focus();
+  });
   const requiredTitles = get('required-titles');
   const requiredStatus = get('required-status');
   const requiredFindings = get('required-findings');
-  function resetRequired() {
+  function resetReviewLists() {
     requiredTitles.value = '';
     get('required-review').open = false;
+    phrases.value = '';
+    get('phrase-review').open = false;
   }
   function updateRequired(useCurrent = false) {
     requiredFindings.replaceChildren();
@@ -823,7 +878,7 @@
     updateQuestions(identityChanged);
     if (identityChanged) {
       clearPrevious();
-      resetRequired();
+      resetReviewLists();
       markdownCopy = null;
       resetTemplate();
     } else keepEdits(null);
@@ -1095,7 +1150,7 @@
   }
   form.addEventListener('submit', cancelPendingOpen);
   document.addEventListener('input', event => {
-    if (fields.includes(event.target.id) || event.target === scopeOutput || (pending?.fresh && event.target === requiredTitles)) {
+    if (fields.includes(event.target.id) || event.target === scopeOutput || (pending?.fresh && (event.target === requiredTitles || event.target === phrases))) {
       cancelPendingOpen();
       updateUnsaved();
     }
@@ -1158,7 +1213,7 @@
     if (fresh && !projectBlob(answers, null, status)) return;
     clearPrevious();
     for (const id of fields) get(id).value = answers[id];
-    resetRequired();
+    resetReviewLists();
     showScope(draft, {reopened: true});
     savedAnswers = fresh ? blankAnswers() : values();
     savedDraft = currentDraft();

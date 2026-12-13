@@ -387,6 +387,7 @@ for (const standalone of [false, true]) {
     get('form').requestSubmit();
     fill('scope-output', '## Handoff\nCurrent wording');
     fill('required-titles', 'Handoff');
+    fill('phrases', 'Old wording');
     get('compare-intake').click();
     get('make-change').click();
     get('reuse-revisions').click();
@@ -406,7 +407,7 @@ for (const standalone of [false, true]) {
     get('replace-project').click();
     assert.equal(window.document.activeElement, get('client'));
     assert.equal(downloads.length, 0);
-    for (const id of [...Object.keys(inputs), 'previous-output', 'scope-output', 'required-titles', 'saved-output', 'change-output']) {
+    for (const id of [...Object.keys(inputs), 'previous-output', 'scope-output', 'required-titles', 'phrases', 'saved-output', 'change-output']) {
       assert.equal(get(id).value, '', id);
     }
     assert.ok(get('previous').hidden && get('results').hidden && get('project-confirm').hidden);
@@ -504,6 +505,74 @@ for (const standalone of [false, true]) {
     fill('scope-output', field.value.replace('- ', '- Logo'));
     assert.ok(review.hidden);
     assert.equal(count.textContent, '');
+  });
+
+  test(page + ' cycles through lines containing old names and keeps the phrase list out of exports', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {open, save} = projectFiles(ui);
+    const heading = '## 📦 Old Cafe\u0301';
+    const example = 'OLD\tCAFÉ \\[id\\_7\\] [id_7]';
+    const draft = [heading, '', '~~~', example, '~~~', 'Studio One'].join('\n');
+    await open(draft, 'scope.md');
+    get('replace-project').click();
+    await expandDetails(get('phrase-review'));
+    const field = get('scope-output');
+    const status = get('phrase-status');
+    const location = get('phrase-location');
+    const next = get('next-phrase');
+    fill('phrases', ' Old  Café \n\n[id_7]\nOLD CAFÉ\nStudio.*\nList-only label');
+    assert.equal(status.textContent, '2 matching lines');
+    assert.ok(!next.hidden);
+    for (const [text, message] of [
+      [heading, 'Draft line 1 matches list line 1.'],
+      [example, 'Draft line 4 matches list lines 1, 3.'],
+      [heading, 'Draft line 1 matches list line 1.'],
+    ]) {
+      next.click();
+      assert.equal(window.document.activeElement, field);
+      assert.equal(field.value.slice(field.selectionStart, field.selectionEnd), text);
+      assert.equal(location.textContent, message);
+    }
+    checkUnsaved(ui, '');
+    assert.equal((await save('download')).text, draft);
+    assert.doesNotMatch((await save()).text + (await save('download-html')).text, /List-only label/);
+    fill('scope-output', '\\[id\\_7\\]');
+    assert.equal(status.textContent, '1 matching line');
+    assert.equal(location.textContent, '');
+    fill('scope-output', 'Old\nCafé');
+    assert.equal(status.textContent, '0 matching lines');
+    assert.ok(next.hidden);
+    await open('## Different', 'another.md');
+    get('replace-project').click();
+    assert.equal(get('phrases').value, '');
+    assert.equal(status.textContent, '');
+    assert.ok(!get('phrase-review').open);
+  });
+
+  test(page + ' resets stale phrase results and retains the list only within a project', async t => {
+    const {get, fill} = await openUi(t, standalone);
+    for (const [id, value] of Object.entries(sample)) fill(id, value);
+    get('form').requestSubmit();
+    const status = get('phrase-status');
+    const list = get('phrases');
+    fill('phrases', 'bakery');
+    fill('goal', 'Updated goal');
+    get('form').requestSubmit();
+    assert.equal(list.value, 'bakery');
+    assert.equal(status.textContent, '2 matching lines');
+    get('next-phrase').click();
+    fill('phrases', Array.from({length: 101}, (_, i) => 'Phrase ' + i).join('\n'));
+    assert.match(status.textContent, /100 distinct phrases/);
+    assert.ok(get('next-phrase').hidden);
+    assert.equal(get('phrase-location').textContent, '');
+    get('clear-phrases').click();
+    assert.equal(list.value, '');
+    assert.equal(status.textContent, '');
+    fill('phrases', 'bakery');
+    fill('client', 'New client');
+    assert.equal(list.value, '');
+    assert.equal(status.textContent, '');
   });
 
   test(page + ' checks required titles and selects repeated sections without changing the draft', async t => {

@@ -67,6 +67,36 @@ export function firstScopeOverlap(input: Input) {
   return null;
 }
 
+export function termKey(text: string): string {
+  return text.trim().normalize().toLowerCase().replace(/\s+/g, ' ');
+}
+
+export type AvoidTerm = {line: number, literal: string, escaped: string};
+
+export function parseAvoidTerms(text: string): AvoidTerm[] {
+  if (text.includes('\0')) throw new Error('Use plain text for the phrase list.');
+  const terms: AvoidTerm[] = [];
+  const seen = new Set<string>();
+  for (const [index, value] of text.split(/\r\n?|\n/).entries()) {
+    const literal = termKey(value);
+    if (!literal || seen.has(literal)) continue;
+    if (terms.length === 100) throw new Error('Check up to 100 distinct phrases at a time.');
+    seen.add(literal);
+    terms.push({line: index + 1, literal, escaped: inline(literal)});
+  }
+  if (!terms.length) throw new Error('List at least one phrase to check.');
+  return terms;
+}
+
+export function matchingTermLines(text: string, terms: readonly AvoidTerm[]): number[] {
+  const key = termKey(text);
+  const termLines: number[] = [];
+  for (const {line: termLine, literal, escaped} of terms) {
+    if (key.includes(literal) || (escaped !== literal && key.includes(escaped))) termLines.push(termLine);
+  }
+  return termLines;
+}
+
 export function draftPlaceholders(draft: string) {
   // Match inside sentences, but leave ordinary phrases like "to agree on dates" alone.
   return draft.matchAll(/(?<![\p{L}\p{M}\p{N}_])(?:tbd|tbc|to[ \t]+be[ \t]+(?:agreed|confirmed|decided|determined)|to[ \t]+agree(?=\.?[ \t]*$))(?![\p{L}\p{M}\p{N}_])/gimu);
