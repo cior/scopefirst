@@ -90,6 +90,7 @@
 <div id="empty" class="empty"><div class="empty-icon">✺</div><h3>Less guessing. More making.</h3><p>Your project outline and change-request message will show up here.</p></div><div id="results" hidden><p class="muted notice">Review the outline with your client. Editable project outline for discussion, not a legal contract or legal advice.</p><div class="section-label"><h3>Project scope</h3><button type="button" id="copy-scope" class="link">Copy</button></div>
 <p id="draft-only" class="muted" hidden>Edit the scope here. Intake answers are blank. Download your edits before entering client, studio or project names, which clear the draft.</p>
 <textarea id="scope-output" class="output" aria-label="Project scope" aria-describedby="draft-overlap-message duplicate-message timing-message empty-section-count comment-count placeholder-count preset-count"></textarea>
+<p id="placeholder-blocked" role="status" hidden></p>
 <div id="restore-feedback">
   <span id="restore-status" role="status"></span>
   <button type="button" id="undo-restore" class="secondary" hidden>Undo restore</button>
@@ -136,6 +137,7 @@
   <span id="preset-count" role="status"></span>
   <button type="button" id="next-preset" class="secondary" aria-describedby="preset-count">Select next preset prompt</button>
 </div>
+<label class="phrase-option"><input type="checkbox" id="block-placeholders" autocomplete="off">Block sharing the scope or selection if it contains placeholders or preset prompts</label>
 <details class="previous" id="move-section">
   <summary>Move a section</summary>
   <p id="move-hint">Move a whole ## section, including its subsections and examples. A # heading or an untitled ## heading starts a separate group.</p>

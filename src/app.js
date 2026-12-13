@@ -77,6 +77,7 @@
   function updateDraftReview() {
     clearExcerpt();
     clearCommentBlock();
+    clearPlaceholderBlock();
     clearMove();
     overlapReview.update();
     duplicateReview.update();
@@ -416,10 +417,11 @@
   const blockComments = get('block-comments');
   const commentBlocked = get('comment-blocked');
   const excerptComment = get('excerpt-comment');
-  let selectedInsideComment;
+  let selectedSections = [];
   function commentWarning(field) {
-    if (field === preview && selectedInsideComment) {
-      const {line, opening} = selectedInsideComment;
+    const inside = field === preview && selectedSections.length && Scopebox.sectionInsideComment(scopeOutput.value, selectedSections);
+    if (inside) {
+      const {line, opening} = inside;
       return `The section on draft line ${line} starts inside an HTML comment opened on line ${opening}.`;
     }
     const comment = Scopebox.draftComments(field.value).next().value;
@@ -434,7 +436,35 @@
     excerptComment.hidden = !excerptComment.textContent;
   }
   blockComments.addEventListener('change', clearCommentBlock);
+  const blockPlaceholders = get('block-placeholders');
+  const placeholderBlocked = get('placeholder-blocked');
+  function clearPlaceholderBlock() {
+    placeholderBlocked.hidden = true;
+    placeholderBlocked.textContent = '';
+  }
+  blockPlaceholders.addEventListener('change', clearPlaceholderBlock);
+  function selectUnfinishedText(field) {
+    // Check selected sections in draft order so we can highlight the original text for editing.
+    const parts = field === preview ? selectedSections : [{line: 1, text: scopeOutput.value}];
+    for (const part of parts) {
+      const placeholder = matches.placeholder.find(part.text).next().value;
+      const prompt = matches.preset.find(part.text).next().value;
+      if (!placeholder && !prompt) continue;
+      const first = prompt && (!placeholder || prompt.index < placeholder.index) ? prompt : placeholder;
+      const start = sectionStart(scopeOutput.value, part) + first.index;
+      const label = first === prompt ? matches.preset.label : matches.placeholder.label;
+      const line = part.line + part.text.slice(0, first.index).split('\n').length - 1;
+      get(field === preview ? 'excerpt-status' : 'action-status').textContent = '';
+      placeholderBlocked.textContent = `Sharing blocked. Check the ${label} on draft line ${line}.`;
+      placeholderBlocked.hidden = false;
+      scopeOutput.focus();
+      scopeOutput.setSelectionRange(start, start + first[0].length);
+      return true;
+    }
+    return false;
+  }
   function canShare(field) {
+    clearPlaceholderBlock();
     if (blockComments.checked && field !== changeOutput) {
       const issue = commentWarning(field);
       if (issue) {
@@ -447,6 +477,7 @@
         return false;
       }
     }
+    if (blockPlaceholders.checked && field !== changeOutput && selectUnfinishedText(field)) return false;
     if (field === scopeOutput && blockRequired.checked && !updateRequired()) {
       get('action-status').textContent = '';
       get('required-review').open = true;
@@ -589,6 +620,7 @@
   function resetReviewLists() {
     cancelPhraseImport();
     blockComments.checked = false;
+    blockPlaceholders.checked = false;
     requiredTitles.value = '';
     blockRequired.checked = false;
     get('required-review').open = false;
@@ -1249,7 +1281,7 @@
     get('excerpt-count').textContent = '';
     get('excerpt-result').hidden = true;
     preview.value = '';
-    selectedInsideComment = undefined;
+    selectedSections = [];
     excerptStatus.textContent = '';
   }
   excerpt.addEventListener('toggle', () => {
@@ -1267,12 +1299,12 @@
       return;
     }
     function updatePreview() {
-      const selected = sections.filter(section => section.box.checked);
-      preview.value = selected.map(section => section.text).join('\n\n');
-      selectedInsideComment = selected.length ? Scopebox.sectionInsideComment(scopeOutput.value, selected) : undefined;
+      selectedSections = sections.filter(section => section.box.checked);
+      preview.value = selectedSections.map(section => section.text).join('\n\n');
       clearCommentBlock();
-      count.textContent = selected.length + ' of ' + sections.length + ' selected';
-      get('excerpt-result').hidden = !selected.length;
+      clearPlaceholderBlock();
+      count.textContent = selectedSections.length + ' of ' + sections.length + ' selected';
+      get('excerpt-result').hidden = !selectedSections.length;
       excerptStatus.textContent = '';
       phraseLocation.textContent = '';
     }

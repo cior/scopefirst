@@ -2758,6 +2758,88 @@ for (const standalone of [false, true]) {
     assert.ok(!block.checked);
   });
 
+  test(page + ' optionally stops draft sharing at the first preset prompt or placeholder and keeps project saves available', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {open, downloads, save} = projectFiles(ui);
+    const copied = [];
+    Object.defineProperty(window.navigator, 'clipboard', {value: {writeText: async text => copied.push(text)}});
+    const prompt = '\\[Agree revision cap\\]';
+    const text = '# Scope\n📦 ' + prompt + ' or TBD';
+    await open(text, 'scope.md');
+    get('replace-project').click();
+    const draft = get('scope-output');
+    const block = get('block-placeholders');
+    const warning = get('placeholder-blocked');
+    assert.equal((await save('download')).text, text);
+    block.click();
+    for (const id of ['copy-scope', 'download', 'download-html']) {
+      get(id).click();
+      assert.equal(window.document.activeElement, draft);
+      assert.equal(draft.value.slice(draft.selectionStart, draft.selectionEnd), prompt);
+      assert.match(warning.textContent, /^Sharing blocked.*preset prompt on draft line 2/);
+      assert.equal(get('action-status').textContent, '');
+    }
+    assert.deepEqual(copied, []);
+    assert.equal(downloads.length, 1);
+    const project = (await save()).text;
+    assert.equal(JSON.parse(project).draft, text);
+    assert.doesNotMatch(project, /block-placeholders/);
+    fill('scope-output', 'TBC\n[List assumptions]');
+    assert.ok(warning.hidden);
+    get('copy-scope').click();
+    assert.match(warning.textContent, /placeholder on draft line 1/);
+    assert.equal(draft.value.slice(draft.selectionStart, draft.selectionEnd), 'TBC');
+    assert.deepEqual(copied, []);
+    fill('scope-output', 'Two rounds');
+    get('copy-scope').click();
+    assert.deepEqual(copied, ['Two rounds']);
+    assert.ok(block.checked && warning.hidden);
+    await open(project);
+    get('replace-project').click();
+    assert.ok(!block.checked);
+    block.click();
+    fill('client', 'Example');
+    assert.ok(!block.checked);
+  });
+
+  test(page + ' highlights only selected unfinished text at its original draft position', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, window} = ui;
+    const {open, downloads, save} = projectFiles(ui);
+    const copied = [];
+    Object.defineProperty(window.navigator, 'clipboard', {value: {writeText: async text => copied.push(text)}});
+    const text = '# TBD\n## Work\nLogo\n\n## Timing\n📦 To agree.\n\n## Timing\n📦 To agree.\n## Notes\n[List exclusions]';
+    await open(text, 'scope.md');
+    get('replace-project').click();
+    const draft = get('scope-output');
+    const warning = get('placeholder-blocked');
+    get('block-placeholders').click();
+    const [work, , timing, notes] = await showSections(get);
+    work.click();
+    notes.click();
+    timing.click();
+    for (const id of ['copy-excerpt', 'excerpt-md', 'excerpt-html']) {
+      get(id).click();
+      assert.equal(window.document.activeElement, draft);
+      assert.equal(draft.selectionStart, text.lastIndexOf('To agree'));
+      assert.equal(draft.value.slice(draft.selectionStart, draft.selectionEnd), 'To agree');
+      assert.match(warning.textContent, /placeholder on draft line 9/);
+    }
+    timing.click();
+    assert.ok(warning.hidden);
+    get('copy-excerpt').click();
+    assert.match(warning.textContent, /preset prompt on draft line 11/);
+    assert.equal(draft.value.slice(draft.selectionStart, draft.selectionEnd), '[List exclusions]');
+    assert.deepEqual(copied, []);
+    assert.equal(downloads.length, 0);
+    notes.click();
+    get('copy-excerpt').click();
+    assert.deepEqual(copied, ['## Work\nLogo']);
+    assert.equal((await save('excerpt-html')).text, renderHtml('## Work\nLogo'));
+    assert.equal(draft.value, text);
+  });
+
   test(page + ' selects draft placeholders in order, preserving surrounding text', async t => {
     const {window, get, fill} = await openUi(t, standalone);
     for (const [key, value] of Object.entries({...sample, timing: 'TBC', price: 'Fixed fee, travel TBD'})) fill(key, value);

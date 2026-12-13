@@ -49,7 +49,11 @@ With blocking on, the editor checks only the text you choose to copy or download
 
 If the draft says “Fixed fee, travel TBD”, choose **Select next placeholder** to highlight just “TBD” for editing. The button starts at the end of your selection and wraps to the top. The count updates as you edit and when you reopen a project. Each occurrence counts separately, so a tentative date repeated in the brief and the timing section appears twice.
 
-The check looks for whole words and phrases in the current draft, ignoring case. It flags “TBD”, “TBC”, “to be agreed”, “to be confirmed”, “to be decided” and “to be determined”. It also flags “to agree” at the end of a line, with or without a final period. Review the matches yourself. The check can miss other wording and never changes or blocks an export.
+The check looks for whole words and phrases in the current draft, ignoring case. It flags “TBD”, “TBC”, “to be agreed”, “to be confirmed”, “to be decided” and “to be determined”. It also flags “to agree” at the end of a line, with or without a final period. Review the matches yourself. The check includes code examples and can miss other wording.
+
+By default, these are warnings. Turn on **Block sharing the scope or selection if it contains placeholders or preset prompts** to stop copying or downloading Markdown or HTML with unfinished text. The editor highlights the first match in the draft, including an unchanged preset prompt like `[Agree revision cap]`. If only **Budget** says `TBD`, you can still share **Deliverables** on its own.
+
+You can still save the project. Manual copying, previous drafts, messages and change summaries bypass this check. The setting resets when you change the client, studio or project name, replace the project or reload the page.
 
 ## Check for internal notes in HTML comments
 
