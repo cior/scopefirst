@@ -137,7 +137,7 @@
   <p id="phrase-file-hint">Append a UTF-8 .txt file with one phrase per line. The combined list can contain up to 100 distinct phrases and 2 MiB of text.</p>
   <p id="phrase-file-status" role="status"></p>
   <label class="phrase-option"><input type="checkbox" id="block-phrases" autocomplete="off" aria-describedby="block-hint">Block sharing on a match</label>
-  <p id="block-hint">When you use the buttons to copy or download the current scope or selected sections, the editor checks just that Markdown. Manual copying, project saves and other outputs stay available.</p>
+  <p id="block-hint">Blocking applies to the current scope, selected sections and client message. Each button checks only the text you’re sharing. The count above covers the current scope. Check the client message for a separate warning before copying it. Manual copying, project saves and other outputs stay available.</p>
   <button type="button" id="next-phrase" class="secondary" aria-describedby="phrase-status" hidden>Select next matching line</button>
   <button type="button" id="clear-phrases" class="link" hidden>Clear phrases</button>
   <p id="phrase-location" role="status" tabindex="-1"></p>
@@ -178,4 +178,10 @@
   </div>
 </details>
 <h3>Download full scope</h3>
-<button type="button" id="download" class="secondary">Download Markdown ↓</button> <button type="button" id="download-html" class="secondary">Download HTML ↓</button><div class="divider"></div><div class="eyebrow section-tag">CHANGE-ORDER MESSAGE</div><h3>Need to change something?</h3><p class="muted">Draft a message before starting extra work.</p><label>Requested change<textarea id="change" rows="2" placeholder="Describe what changed"></textarea></label><label>Possible impact <span class="optional">Optional</span><textarea id="impact" rows="2" placeholder="Time, price, or details to discuss"></textarea></label><label>Proposed fee <span class="optional">Optional</span><input id="fee" placeholder="To be agreed"></label><button type="button" id="make-change" class="secondary">Draft change message ↗</button><div id="change-result" hidden><div class="section-label"><h3>Client message</h3><button type="button" id="copy-change" class="link">Copy</button></div><textarea id="change-output" class="output" aria-label="Change-request message" readonly></textarea></div><p id="action-status" role="status" aria-live="polite"></p></div></section></div><footer><span>THOUGHTFUL WORK STARTS WITH CLARITY.</span><span>No accounts. No tracking. Just a better brief.</span></footer></main></body></html>
+<button type="button" id="download" class="secondary">Download Markdown ↓</button> <button type="button" id="download-html" class="secondary">Download HTML ↓</button><div class="divider"></div><div class="eyebrow section-tag">CHANGE-ORDER MESSAGE</div><h3>Need to change something?</h3><p class="muted">Draft a message before starting extra work.</p><label>Requested change<textarea id="change" rows="2" placeholder="Describe what changed"></textarea></label><label>Possible impact <span class="optional">Optional</span><textarea id="impact" rows="2" placeholder="Time, price, or details to discuss"></textarea></label><label>Proposed fee <span class="optional">Optional</span><input id="fee" placeholder="To be agreed"></label><button type="button" id="make-change" class="secondary">Draft change message ↗</button>
+<div id="change-result" hidden>
+  <div class="section-label"><h3>Client message</h3><button type="button" id="copy-change" class="link" aria-describedby="message-phrase-status">Copy</button></div>
+  <p id="message-phrase-status" role="status"></p>
+  <textarea id="change-output" class="output" aria-label="Change-request message" readonly></textarea>
+</div>
+<p id="action-status" role="status" aria-live="polite"></p></div></section></div><footer><span>THOUGHTFUL WORK STARTS WITH CLARITY.</span><span>No accounts. No tracking. Just a better brief.</span></footer></main></body></html>

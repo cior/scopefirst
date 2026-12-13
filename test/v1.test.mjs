@@ -652,6 +652,70 @@ for (const standalone of [false, true]) {
     assert.equal(get('phrase-status').textContent, '0 matching lines');
   });
 
+  test(page + ' checks client messages independently of the scope and refreshes warnings on edits', async t => {
+    const {get, fill, window} = await openUi(t, standalone);
+    const copied = [];
+    Object.defineProperty(window.navigator, 'clipboard', {value: {writeText: async text => copied.push(text)}});
+    for (const [id, value] of Object.entries(sample)) fill(id, value);
+    get('form').requestSubmit();
+    fill('phrases', 'Old Café\n\n[id_7]');
+    fill('impact', 'Discuss OLD   Cafe\u0301 [id_7]');
+    get('make-change').click();
+    const message = get('change-output');
+    const status = get('message-phrase-status');
+    const warning = 'Message line 11 matches list lines 1, 3.';
+    assert.equal(status.textContent, warning);
+    assert.equal(get('phrase-status').textContent, '0 matching lines');
+    get('copy-change').click();
+    assert.deepEqual(copied, [message.value]);
+    get('block-phrases').click();
+    get('copy-change').click();
+    assert.equal(get('phrase-location').textContent, 'Sharing blocked. ' + warning);
+    assert.equal(window.document.activeElement, get('phrase-location'));
+    get('copy-scope').click();
+    assert.deepEqual(copied, [message.value, get('scope-output').value]);
+    fill('impact', 'Discuss timing');
+    assert.equal(status.textContent, '');
+    assert.equal(get('phrase-location').textContent, '');
+    get('make-change').click();
+    fill('phrases', 'Northwind Studio');
+    assert.match(status.textContent, /^Message line \d+ matches list line 1\.$/);
+    get('copy-change').click();
+    assert.equal(copied.length, 2);
+    fill('phrases', 'Home page');
+    assert.equal(status.textContent, '');
+    assert.equal(get('phrase-status').textContent, '1 matching line');
+    get('copy-change').click();
+    assert.equal(copied.length, 3);
+    assert.equal(copied.at(-1), changeMessage(sample));
+  });
+
+  test(page + ' prevents message copy with missing, pending or matching phrase lists', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    for (const [id, value] of Object.entries(sample)) fill(id, value);
+    get('form').requestSubmit();
+    get('make-change').click();
+    get('block-phrases').click();
+    const notice = get('phrase-location');
+    get('copy-change').click();
+    assert.match(notice.textContent, /blocked.*at least one phrase/);
+    fill('phrases', 'Unused');
+    const reading = chooseFile(ui, 'phrase-file', 'Add ordering', 'terms.txt');
+    get('copy-change').click();
+    assert.match(notice.textContent, /blocked.*finish loading/);
+    await reading;
+    assert.equal(get('message-phrase-status').textContent, 'Message line 7 matches list line 2.');
+    get('copy-change').click();
+    assert.equal(window.document.activeElement, notice);
+    assert.equal(get('action-status').textContent, '');
+    get('clear-phrases').click();
+    assert.equal(get('message-phrase-status').textContent, '');
+    get('copy-change').click();
+    assert.equal(window.document.activeElement, get('change-output'));
+    assert.match(get('action-status').textContent, /keyboard/);
+  });
+
   test(page + ' blocks matching scope exports and checks only selected Markdown for excerpts', async t => {
     const ui = await openUi(t, standalone);
     const {get, fill, window} = ui;
@@ -2953,6 +3017,35 @@ test('CLI excerpt rejects incomplete or ambiguous selections without leaking a p
   assert.equal(result.status, 2);
   assert.equal(result.stdout, '');
   assert.match(run('export', '--project', input, ...work).stderr, /Invalid option/);
+});
+
+test('CLI change checks the complete message before writing any text', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-checked-change-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const terms = path.join(temp, 'terms.txt');
+  const args = ['change', '--client', sample.client, '--agency', sample.provider,
+    '--item', sample.change, '--impact', sample.impact, '--fee', '[id_7] OLD Café'];
+  const checked = () => run(...args, '--avoid-terms', terms);
+  fs.writeFileSync(terms, 'Unused');
+  const clean = checked();
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.equal(clean.stdout, run(...args).stdout);
+  for (const [list, expected] of [
+    ['Old   Cafe\u0301\n\n[id_7]\nNorthwind', 'Line 15 — Matches --avoid-terms lines 1, 3'],
+    ['Northwind', 'Line 20 — Matches --avoid-terms line 1'],
+    ['Acme Bakery', 'Line 3 — Matches --avoid-terms line 1'],
+  ]) {
+    fs.writeFileSync(terms, list);
+    const blocked = checked();
+    assert.equal(blocked.status, 1);
+    assert.equal(blocked.stdout, '');
+    assert.equal(blocked.stderr, 'Message blocked. ' + expected + '\n');
+  }
+  fs.writeFileSync(terms, '\n');
+  const invalid = checked();
+  assert.equal(invalid.status, 2);
+  assert.equal(invalid.stdout, '');
+  assert.match(invalid.stderr, /at least one phrase/);
 });
 
 test('CLI excerpt checks only selected sections and blocks a late match before any output', t => {

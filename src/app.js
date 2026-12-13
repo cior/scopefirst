@@ -210,6 +210,7 @@
     intakeDraft = reopened && draft !== null ? outlineFromIntake() : generatedDraft;
     get('compare-intake').hidden = intakeDraft === null;
     scopeOutput.value = draft ?? '';
+    clearMessage();
     updateDraftReview();
     const draftOnly = draft !== null && !fields.some(id => form.contains(get(id)) && get(id).value);
     get('draft-only').hidden = !draftOnly;
@@ -219,10 +220,7 @@
     clearSaved();
     get('saved-scope').open = false;
     get('empty').hidden = draft !== null;
-    get('change-result').hidden = true;
-    get('change-output').value = '';
     get('form-status').textContent = '';
-    get('action-status').textContent = '';
   }
   const previous = get('previous');
   const previousOutput = get('previous-output');
@@ -360,20 +358,27 @@
     const label = target.rows.length === 1 ? 'list line' : 'list lines';
     return `${source} line ${target.number} matches ${label} ${target.rows.join(', ')}.`;
   }
+  const changeOutput = get('change-output');
+  const messageStatus = get('message-phrase-status');
+  function updateMessageCheck(terms) {
+    const first = terms && changeOutput.value && matchingLines(terms, changeOutput.value).next().value;
+    const warning = first ? matchLocation('Message', first) : '';
+    if (messageStatus.textContent !== warning) messageStatus.textContent = warning;
+  }
   function canShare(field) {
     if (!blockPhrases.checked) return true;
-    const full = field === scopeOutput;
+    const source = field === scopeOutput ? 'Draft' : field === changeOutput ? 'Message' : 'Selection';
     let reason;
     try {
       if (phraseReader) throw new Error('Wait for the phrase list to finish loading.');
       const terms = Scopebox.parseAvoidTerms(phrases.value);
       const first = matchingLines(terms, field.value).next().value;
       if (!first) return true;
-      reason = matchLocation(full ? 'Draft' : 'Selection', first);
+      reason = matchLocation(source, first);
     } catch (error) {
       reason = error.message;
     }
-    get(full ? 'action-status' : 'excerpt-status').textContent = '';
+    get(field === preview ? 'excerpt-status' : 'action-status').textContent = '';
     get('phrase-review').open = true;
     phraseLocation.textContent = 'Sharing blocked. ' + reason;
     phraseLocation.focus();
@@ -386,6 +391,7 @@
     get('clear-phrases').hidden = !phraseReader && !phrases.value && !blockPhrases.checked;
     if (!phrases.value.trim() && !blockPhrases.checked) {
       phraseStatus.textContent = '';
+      updateMessageCheck();
       return;
     }
     let terms;
@@ -393,8 +399,10 @@
       terms = Scopebox.parseAvoidTerms(phrases.value);
     } catch (error) {
       phraseStatus.textContent = error.message;
+      updateMessageCheck();
       return;
     }
+    updateMessageCheck(terms);
     let count = 0;
     for (const line of matchingLines(terms)) count++;
     const summary = count + (count === 1 ? ' matching line' : ' matching lines');
@@ -976,8 +984,25 @@
     }
     catch (error) { get('form-status').textContent = error.message; }
   });
-  for (const field of ['change','impact','fee']) get(field).addEventListener('input', () => { get('change-result').hidden = true; get('action-status').textContent = ''; });
-  get('make-change').addEventListener('click', () => { try { get('change-output').value = Scopebox.changeMessage(values()); get('change-result').hidden = false; get('action-status').textContent = 'Review the message before sending.'; } catch (error) { get('action-status').textContent = error.message; } });
+  function clearMessage() {
+    get('change-result').hidden = true;
+    if (changeOutput.value) phraseLocation.textContent = '';
+    changeOutput.value = '';
+    messageStatus.textContent = '';
+    get('action-status').textContent = '';
+  }
+  for (const field of ['change', 'impact', 'fee']) get(field).addEventListener('input', clearMessage);
+  get('make-change').addEventListener('click', () => {
+    clearMessage();
+    try {
+      changeOutput.value = Scopebox.changeMessage(values());
+      get('change-result').hidden = false;
+      updatePhrases();
+      get('action-status').textContent = 'Review the message before sending.';
+    } catch (error) {
+      get('action-status').textContent = error.message;
+    }
+  });
   async function copy(field, status = get('action-status')) {
     const text = field.value;
     try {
@@ -1006,7 +1031,9 @@
   get('copy-scope').addEventListener('click', () => {
     if (canShare(scopeOutput)) copy(scopeOutput);
   });
-  get('copy-change').addEventListener('click', () => copy(get('change-output')));
+  get('copy-change').addEventListener('click', () => {
+    if (changeOutput.value && canShare(changeOutput)) copy(changeOutput);
+  });
   function download(blob, name, status = get('action-status')) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

@@ -12,7 +12,7 @@ scopefirst excerpt (--markdown FILE | --project FILE) (--section TITLE | --secti
 scopefirst compare (--before-markdown FILE | --before-project FILE) (--after-markdown FILE | --after-project FILE) [--section TITLE ...] [--format text|json]
 scopefirst review (--markdown FILE | --project FILE) [--require-section TITLE ...] [--avoid-terms FILE] [--format text|json]
 scopefirst outline --preset website|webapp|retainer|audit --client NAME --agency NAME [--out FILE]
-scopefirst change --client NAME --agency NAME --item TEXT --impact TEXT [--fee TEXT]
+scopefirst change --client NAME --agency NAME --item TEXT --impact TEXT [--fee TEXT] [--avoid-terms FILE]
 scopefirst checklist`;
 
 function readText(file: string, kind: 'Project' | 'Markdown' | 'Term list'): string {
@@ -127,7 +127,7 @@ try {
    export: ['project', 'avoid-terms', 'format', 'out'],
    excerpt: ['markdown', 'project', 'section', 'section-at', 'avoid-terms', 'format', 'out'],
    outline: ['preset', 'client', 'agency', 'out'],
-   change: ['client', 'agency', 'item', 'impact', 'fee'],
+   change: ['client', 'agency', 'item', 'impact', 'fee', 'avoid-terms'],
    checklist: [],
  };
  if (!Object.hasOwn(allowed, command)) throw new Error('Unknown command');
@@ -227,6 +227,13 @@ try {
    write(format === 'json' ? JSON.stringify({findings}) + '\n' : reviewText(findings, terms.length));
    if (findings.length) process.exitCode = 1;
  }
- else if(command==='change'){write(changeMessage({client:req('client'),provider:req('agency'),change:req('item'),impact:req('impact'),fee:flags.fee}));}
+ else if (command === 'change') {
+   const message = changeMessage({client: req('client'), provider: req('agency'), change: req('item'), impact: req('impact'), fee: flags.fee});
+   const match = firstTermMatch([{line: 1, text: message}], readTerms());
+   if (match) {
+     process.stderr.write('Message blocked. ' + match);
+     process.exitCode = 1;
+   } else write(message);
+ }
  }
 }catch(error){console.error(`scopefirst: ${error instanceof Error?error.message:'Unexpected error'}`);process.exitCode=2;}

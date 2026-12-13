@@ -36,9 +36,11 @@ The count updates as you edit. Selection starts after the current selection and 
 
 By default, matches are warnings. Turn on **Block sharing on a match** to stop the current scope’s copy and download buttons when a listed phrase appears. If the previous client’s name appears only in **Budget**, you can still copy or download **Deliverables** alone under **Share selected sections**.
 
-The editor checks the Markdown before copying it or creating a Markdown or HTML file. A blocked action reports the first matching line in the draft or selection and the corresponding list lines. An empty or invalid list also blocks these actions until you fix the list or turn blocking off.
+Choose **Draft change message** to check the client message separately. For example, a previous client’s name in **Possible impact** can trigger a warning above the message even when the scope shows zero matches. Edit the impact and draft the message again to recheck it.
 
-**Review the text before sharing.** Manual copying, previous drafts, messages, comparison summaries, templates and project saves bypass this check. Project files still contain the full draft. The list and checkbox setting stay in this tab across regeneration and are excluded from saves and exports. **Clear phrases**, changing the client, studio or project name, or replacing the project clears the list and turns blocking off.
+With blocking on, the editor checks only the text you choose to copy or download. It reports the first matching line in the draft, selection or message and the corresponding list lines. An empty or invalid list also blocks these actions until you fix the list or turn blocking off.
+
+**Review the text before sharing.** Manual copying, previous drafts, intake questions, comparison summaries, templates and project saves bypass this check. Project files still contain the full draft. The list and checkbox setting stay in this tab across regeneration and are excluded from saves and exports. **Clear phrases**, changing the client, studio or project name, or replacing the project clears the list and turns blocking off.
 
 ## Find placeholders before sharing
 
@@ -392,9 +394,11 @@ Markdown is the default (`--format md`). Omit `--out` to print the result to sta
 
 ```sh
 node dist/cli.js outline --preset website --client 'Acme Bakery' --agency 'Northwind Studio'
-node dist/cli.js change --client 'Acme Bakery' --agency 'Northwind Studio' --item 'Add ordering' --impact 'Review schedule' --fee 'To agree'
+node dist/cli.js change --client 'Acme Bakery' --agency 'Northwind Studio' --item 'Add ordering' --impact 'Review schedule' --fee 'To agree' --avoid-terms terms.txt
 node dist/cli.js checklist
 ```
+
+The optional `--avoid-terms` flag checks the entire generated change message, including the greeting, fee and signature, against the [same phrase list used for scopes](#catch-an-old-client-name-before-sharing). On the first match, `change` prints only the message and list line numbers to standard error, leaves standard output empty and exits with code 1. An invalid list stops the command with code 2.
 
 The `outline` presets (`website`, `webapp`, `retainer`, `audit`) supply prompts, not actual project details. Replace placeholders and review all output before use. Supply `--out` to create a Markdown file without overwriting an existing one. Commands print to standard output unless an output file is specified and never send messages.
 
