@@ -338,6 +338,9 @@
     return button;
   }
   const phrases = get('phrases');
+  const phraseFile = get('phrase-file');
+  const phraseFileStatus = get('phrase-file-status');
+  let phraseReader = null;
   const blockPhrases = get('block-phrases');
   const phraseStatus = get('phrase-status');
   const nextPhrase = get('next-phrase');
@@ -362,6 +365,7 @@
     const full = field === scopeOutput;
     let reason;
     try {
+      if (phraseReader) throw new Error('Wait for the phrase list to finish loading.');
       const terms = Scopebox.parseAvoidTerms(phrases.value);
       const first = matchingLines(terms, field.value).next().value;
       if (!first) return true;
@@ -379,7 +383,7 @@
     phraseLocation.textContent = '';
     nextPhrase.hidden = true;
     nextPhrase.onclick = null;
-    get('clear-phrases').hidden = !phrases.value && !blockPhrases.checked;
+    get('clear-phrases').hidden = !phraseReader && !phrases.value && !blockPhrases.checked;
     if (!phrases.value.trim() && !blockPhrases.checked) {
       phraseStatus.textContent = '';
       return;
@@ -405,9 +409,59 @@
       scopeOutput.setSelectionRange(target.index, target.end);
     };
   }
-  phrases.addEventListener('input', updatePhrases);
+  function cancelPhraseImport() {
+    phraseReader?.abort();
+    phraseReader = null;
+    phraseFileStatus.textContent = '';
+  }
+  get('add-phrases').addEventListener('click', () => phraseFile.click());
+  phraseFile.addEventListener('change', () => {
+    const file = phraseFile.files[0];
+    if (!file) return;
+    phraseFile.value = '';
+    cancelPhraseImport();
+    function failed(message) {
+      phraseReader = null;
+      updatePhrases();
+      phraseFileStatus.textContent = message + ' The list is unchanged.';
+    }
+    if (!/\.txt$/i.test(file.name) || file.size > maxBytes) return failed('Choose a .txt file of 2 MiB or less.');
+    const reader = new FileReader();
+    phraseReader = reader;
+    phraseFileStatus.textContent = 'Reading phrases…';
+    get('clear-phrases').hidden = false;
+    reader.onerror = () => failed('Could not read the file.');
+    reader.onload = () => {
+      let text;
+      try {
+        text = new TextDecoder('utf-8', {fatal: true}).decode(reader.result).replace(/\r\n?/g, '\n');
+      } catch {
+        return failed('Choose a UTF-8 text file.');
+      }
+      const current = phrases.value;
+      const combined = current + (current && !current.endsWith('\n') ? '\n' : '') + text;
+      if (new Blob([combined]).size > maxBytes) return failed('Keep the combined list within 2 MiB.');
+      let count;
+      try {
+        Scopebox.parseAvoidTerms(text);
+        count = Scopebox.parseAvoidTerms(combined).length;
+      } catch (error) {
+        return failed(error.message);
+      }
+      phraseReader = null;
+      phrases.value = combined;
+      phrases.dispatchEvent(new Event('input', {bubbles: true}));
+      phraseFileStatus.textContent = `File added. Checking ${count} distinct ${count === 1 ? 'phrase' : 'phrases'}.`;
+    };
+    reader.readAsArrayBuffer(file);
+  });
+  phrases.addEventListener('input', () => {
+    cancelPhraseImport();
+    updatePhrases();
+  });
   blockPhrases.addEventListener('change', updatePhrases);
   get('clear-phrases').addEventListener('click', () => {
+    cancelPhraseImport();
     phrases.value = '';
     blockPhrases.checked = false;
     updatePhrases();
@@ -417,6 +471,7 @@
   const requiredStatus = get('required-status');
   const requiredFindings = get('required-findings');
   function resetReviewLists() {
+    cancelPhraseImport();
     requiredTitles.value = '';
     get('required-review').open = false;
     phrases.value = '';

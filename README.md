@@ -28,6 +28,10 @@ Open **Check for old names and phrases** and enter the previous client's name, p
 
 The editor checks both the Markdown and the wording readers see in printable HTML. For example, entering `Old Studio` also catches `**Old** Studio`. Inside fenced examples the stars stay literal.
 
+Choose **Add phrases from file…** to reuse a local UTF-8 `.txt` file from the CLI’s `--avoid-terms` check. The editor appends the file below any phrases you already entered. Start with an empty list to keep line numbers aligned with the file. Blank lines count toward line numbers, and duplicate phrases use their first line.
+
+The file and combined list must each fit within 2 MiB. If the file is unreadable, contains no phrases or would put the list over 100 distinct phrases, the editor keeps your original list. Importing leaves **Block sharing on a match** as you set it.
+
 The count updates as you edit. Selection starts after the current selection and wraps to the top. The check uses the same [matching rules as the CLI](#catch-an-old-client-name-before-sharing), including headings and fenced examples. Enter up to 100 distinct phrases. A short phrase can match inside a longer word, and a name split across lines can go undetected.
 
 By default, matches are warnings. Turn on **Block sharing on a match** to stop the current scope’s copy and download buttons when a listed phrase appears. If the previous client’s name appears only in **Budget**, you can still copy or download **Deliverables** alone under **Share selected sections**.

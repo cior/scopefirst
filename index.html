@@ -132,6 +132,10 @@
   <summary>Check for old names and phrases <span id="phrase-status" role="status"></span></summary>
   <p id="phrase-hint">Enter a previous client’s name or an internal label, one phrase per line. The check also catches names split by bold formatting outside fenced examples. This list stays in this tab.</p>
   <label>Phrases to check<textarea id="phrases" rows="3" aria-describedby="phrase-hint" autocomplete="off" spellcheck="false"></textarea></label>
+  <button type="button" id="add-phrases" class="secondary" aria-describedby="phrase-file-hint">Add phrases from file…</button>
+  <input type="file" id="phrase-file" accept=".txt" hidden>
+  <p id="phrase-file-hint">Append a UTF-8 .txt file with one phrase per line. The combined list can contain up to 100 distinct phrases and 2 MiB of text.</p>
+  <p id="phrase-file-status" role="status"></p>
   <label class="phrase-option"><input type="checkbox" id="block-phrases" autocomplete="off" aria-describedby="block-hint">Block sharing on a match</label>
   <p id="block-hint">When you use the buttons to copy or download the current scope or selected sections, the editor checks just that Markdown. Manual copying, project saves and other outputs stay available.</p>
   <button type="button" id="next-phrase" class="secondary" aria-describedby="phrase-status" hidden>Select next matching line</button>

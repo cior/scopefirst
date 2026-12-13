@@ -243,8 +243,12 @@ function projectFiles({window, get}) {
   return {save, open, downloads};
 }
 
-function chooseSaved({window, get}, text, name = 'earlier.md') {
-  const picker = get('saved-file');
+function chooseSaved(ui, text, name = 'earlier.md') {
+  return chooseFile(ui, 'saved-file', text, name);
+}
+
+function chooseFile({window, get}, id, text, name) {
+  const picker = get(id);
   const file = new window.File([text], name);
   Object.defineProperty(picker, 'files', {value: [file], configurable: true});
   const Reader = window.FileReader;
@@ -548,6 +552,78 @@ for (const standalone of [false, true]) {
     assert.equal(get('phrases').value, '');
     assert.equal(status.textContent, '');
     assert.ok(!get('phrase-review').open);
+  });
+
+  test(page + ' appends local phrase lists and checks exports without saving the list', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {open, save, downloads} = projectFiles(ui);
+    await open('## Work\n- **Old** Café', 'scope.md');
+    get('replace-project').click();
+    fill('phrases', 'First label');
+    get('block-phrases').click();
+    const reading = chooseFile(ui, 'phrase-file', '\uFEFFFirst LABEL\r\n\r\nOld Cafe\u0301\rExtra label', 'terms.TXT');
+    get('download').click();
+    assert.match(get('phrase-location').textContent, /blocked.*finish loading/);
+    assert.equal(await reading, 'load');
+    assert.equal(get('phrases').value, 'First label\nFirst LABEL\n\nOld Cafe\u0301\nExtra label');
+    assert.match(get('phrase-file-status').textContent, /3 distinct phrases/);
+    assert.equal(get('phrase-status').textContent, '1 matching line');
+    get('download-html').click();
+    assert.equal(get('phrase-location').textContent, 'Sharing blocked. Draft line 2 matches list line 4.');
+    assert.equal(downloads.length, 0);
+    checkUnsaved(ui, '');
+    assert.doesNotMatch((await save()).text, /label|terms\.TXT/i);
+    get('clear-phrases').click();
+    await chooseFile(ui, 'phrase-file', '\nOld Café\r\nOLD CAFÉ', 'terms.TXT');
+    assert.ok(!get('block-phrases').checked);
+    get('next-phrase').click();
+    assert.equal(get('phrase-location').textContent, 'Draft line 2 matches list line 2.');
+    assert.equal((await save('download')).text, '## Work\n- **Old** Café');
+  });
+
+  test(page + ' rejects invalid phrase files and oversized combinations without partial changes', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    fill('phrases', 'Existing\n');
+    get('block-phrases').click();
+    const hundred = Array.from({length: 100}, (_, i) => 'Label ' + i).join('\n');
+    for (const [text, name, error] of [
+      ['Other', 'notes.json', /\.txt/], [Buffer.from([0xff]), 'list.txt', /UTF-8/],
+      ['\n \t', 'list.txt', /at least one/], ['Bad\0text', 'list.txt', /plain text/],
+      [hundred, 'list.txt', /100 distinct/], ['x'.repeat(2 ** 21), 'list.txt', /combined list/],
+      ['x'.repeat(2 ** 21 + 1), 'list.txt', /2 MiB/],
+    ]) {
+      await chooseFile(ui, 'phrase-file', text, name);
+      assert.match(get('phrase-file-status').textContent, error);
+      assert.equal(get('phrases').value, 'Existing\n');
+      assert.ok(get('block-phrases').checked);
+    }
+    await chooseFile(ui, 'phrase-file', 'New', 'list.txt');
+    assert.equal(get('phrases').value, 'Existing\nNew');
+  });
+
+  test(page + ' cancels pending phrase imports on edits, clear, another file or project change', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const read = () => chooseFile(ui, 'phrase-file', 'Stale', 'list.txt');
+    let reading = read();
+    fill('phrases', 'Typed');
+    assert.equal(await reading, 'abort');
+    reading = read();
+    const latest = chooseFile(ui, 'phrase-file', 'Latest', 'new.txt');
+    assert.equal(await reading, 'abort');
+    assert.equal(await latest, 'load');
+    assert.equal(get('phrases').value, 'Typed\nLatest');
+    reading = read();
+    get('clear-phrases').click();
+    assert.equal(await reading, 'abort');
+    assert.equal(get('phrase-file-status').textContent, '');
+    reading = read();
+    fill('client', 'New client');
+    assert.equal(await reading, 'abort');
+    assert.equal(get('phrases').value, '');
+    assert.equal(get('phrase-file-status').textContent, '');
   });
 
   test(page + ' finds a name split by bold text and selects the original Markdown line', async t => {
