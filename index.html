@@ -66,6 +66,7 @@
   <div class="change-summary" hidden>
     <label>Selected changes<textarea readonly rows="4" autocomplete="off"></textarea></label>
     <p>Check the titles for names, prices and other private details before sharing.</p>
+    <p class="summary-warning" role="status"></p>
     <button type="button" class="secondary">Copy change summary</button>
     <span role="status"></span>
   </div>
@@ -137,7 +138,7 @@
   <p id="phrase-file-hint">Append a UTF-8 .txt file with one phrase per line. The combined list can contain up to 100 distinct phrases and 2 MiB of text.</p>
   <p id="phrase-file-status" role="status"></p>
   <label class="phrase-option"><input type="checkbox" id="block-phrases" autocomplete="off" aria-describedby="block-hint">Block sharing on a match</label>
-  <p id="block-hint">Blocking applies to the current scope, selected sections and client message. Each button checks only the text you’re sharing. The count above covers the current scope. Check the client message for a separate warning before copying it. Manual copying, project saves and other outputs stay available.</p>
+  <p id="block-hint">Blocking applies to the current scope, selected sections, client message and change summaries. Each button checks only the text you’re sharing. The count above covers the current scope. Messages and change summaries show their own warnings. Manual copying, project saves and other outputs stay available.</p>
   <button type="button" id="next-phrase" class="secondary" aria-describedby="phrase-status" hidden>Select next matching line</button>
   <button type="button" id="clear-phrases" class="link" hidden>Clear phrases</button>
   <p id="phrase-location" role="status" tabindex="-1"></p>

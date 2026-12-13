@@ -360,24 +360,35 @@
   }
   const changeOutput = get('change-output');
   const messageStatus = get('message-phrase-status');
-  function updateMessageCheck(terms) {
-    const first = terms && changeOutput.value && matchingLines(terms, changeOutput.value).next().value;
-    const warning = first ? matchLocation('Message', first) : '';
+  let previewTerms;
+  function firstWarning(source, text, terms) {
+    const first = terms && text && matchingLines(terms, text).next().value;
+    return first ? matchLocation(source, first) : '';
+  }
+  function updateSummaryCheck(summary) {
+    const warning = summary.querySelector('.summary-warning');
+    warning.textContent = firstWarning('Summary', summary.querySelector('textarea').value, previewTerms);
+    summary.querySelector('span').textContent = '';
+  }
+  function updateOutputChecks(terms) {
+    previewTerms = terms;
+    const warning = firstWarning('Message', changeOutput.value, terms);
     if (messageStatus.textContent !== warning) messageStatus.textContent = warning;
+    for (const summary of document.querySelectorAll('.change-summary')) updateSummaryCheck(summary);
+  }
+  function sharingProblem(source, text) {
+    if (!blockPhrases.checked) return '';
+    if (phraseReader) return 'Wait for the phrase list to finish loading.';
+    try {
+      return firstWarning(source, text, Scopebox.parseAvoidTerms(phrases.value));
+    } catch (error) {
+      return error.message;
+    }
   }
   function canShare(field) {
-    if (!blockPhrases.checked) return true;
     const source = field === scopeOutput ? 'Draft' : field === changeOutput ? 'Message' : 'Selection';
-    let reason;
-    try {
-      if (phraseReader) throw new Error('Wait for the phrase list to finish loading.');
-      const terms = Scopebox.parseAvoidTerms(phrases.value);
-      const first = matchingLines(terms, field.value).next().value;
-      if (!first) return true;
-      reason = matchLocation(source, first);
-    } catch (error) {
-      reason = error.message;
-    }
+    const reason = sharingProblem(source, field.value);
+    if (!reason) return true;
     get(field === preview ? 'excerpt-status' : 'action-status').textContent = '';
     get('phrase-review').open = true;
     phraseLocation.textContent = 'Sharing blocked. ' + reason;
@@ -391,7 +402,7 @@
     get('clear-phrases').hidden = !phraseReader && !phrases.value && !blockPhrases.checked;
     if (!phrases.value.trim() && !blockPhrases.checked) {
       phraseStatus.textContent = '';
-      updateMessageCheck();
+      updateOutputChecks();
       return;
     }
     let terms;
@@ -399,10 +410,10 @@
       terms = Scopebox.parseAvoidTerms(phrases.value);
     } catch (error) {
       phraseStatus.textContent = error.message;
-      updateMessageCheck();
+      updateOutputChecks();
       return;
     }
-    updateMessageCheck(terms);
+    updateOutputChecks(terms);
     let count = 0;
     for (const line of matchingLines(terms)) count++;
     const summary = count + (count === 1 ? ' matching line' : ' matching lines');
@@ -560,16 +571,27 @@
   function addChangeSummary(panel, choices) {
     const summary = get('change-summary').content.firstElementChild.cloneNode(true);
     const preview = summary.querySelector('textarea');
-    const status = summary.querySelector('[role="status"]');
+    const status = summary.querySelector('span');
+    const warning = summary.querySelector('.summary-warning');
+    warning.id = panel.id + '-warning';
+    const button = summary.querySelector('button');
+    button.setAttribute('aria-describedby', warning.id);
     function update() {
       const selected = choices.filter(choice => choice.box.checked);
       preview.value = selected.map(choice => '- ' + choice.text).join('\n');
       summary.hidden = !selected.length;
-      status.textContent = '';
+      updateSummaryCheck(summary);
     }
     for (const {box} of choices) box.addEventListener('change', update);
-    summary.querySelector('button').addEventListener('click', () => {
-      if (summary.isConnected && preview.value) copy(preview, status);
+    button.addEventListener('click', () => {
+      if (!summary.isConnected || !preview.value) return;
+      const reason = sharingProblem('Summary', preview.value);
+      if (reason) {
+        status.textContent = '';
+        warning.textContent = 'Sharing blocked. ' + reason;
+        return;
+      }
+      copy(preview, status);
     });
     panel.append(summary);
   }

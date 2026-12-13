@@ -38,9 +38,9 @@ By default, matches are warnings. Turn on **Block sharing on a match** to stop t
 
 Choose **Draft change message** to check the client message separately. For example, a previous client’s name in **Possible impact** can trigger a warning above the message even when the scope shows zero matches. Edit the impact and draft the message again to recheck it.
 
-With blocking on, the editor checks only the text you choose to copy or download. It reports the first matching line in the draft, selection or message and the corresponding list lines. An empty or invalid list also blocks these actions until you fix the list or turn blocking off.
+With blocking on, the editor checks only the text you choose to copy or download. It reports the first matching line in the draft, selection, message or [change summary](#copy-a-short-update-for-a-client) and the corresponding list lines. An empty or invalid list also blocks these actions until you fix the list or turn blocking off.
 
-**Review the text before sharing.** Manual copying, previous drafts, intake questions, comparison summaries, templates and project saves bypass this check. Project files still contain the full draft. The list and checkbox setting stay in this tab across regeneration and are excluded from saves and exports. **Clear phrases**, changing the client, studio or project name, or replacing the project clears the list and turns blocking off.
+**Review the text before sharing.** Manual copying, copying or downloading the full previous draft, intake questions, templates and project saves bypass this check. Project files still contain the full draft. The list and checkbox setting stay in this tab across regeneration and are excluded from saves and exports. **Clear phrases**, changing the client, studio or project name, or replacing the project clears the list and turns blocking off.
 
 ## Find placeholders before sharing
 
@@ -170,6 +170,8 @@ After comparing drafts, check the titles you want to mention under **Section cha
 ```
 
 The summary includes only the change type and full title of each checked section, in comparison order. Check titles for private details, especially when you include a removed section from an earlier draft. Repeated headings have no checkbox because the comparison can't reliably match them.
+
+If you [check for old names](#check-a-reused-draft-for-old-names), each summary shows its own warning. For example, selecting **Removed · Old Studio** can flag a name that no longer appears in the draft. With **Block sharing on a match** on, uncheck that title to copy the remaining changes. Unselected titles and section bodies stay out of the check.
 
 This works with the intake, a saved scope or **Previous scope**. Each comparison starts with nothing selected. Editing the draft clears the summaries. Selections and summaries stay out of project saves and scope exports.
 
