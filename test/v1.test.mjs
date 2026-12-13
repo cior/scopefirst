@@ -1398,6 +1398,66 @@ for (const standalone of [false, true]) {
     assert.ok(warning.hidden);
   });
 
+  test(page + ' copies either date within the draft and can undo the exact replacement', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {save} = projectFiles(ui);
+    for (const [id, value] of Object.entries({...sample, timing: 'April'})) fill(id, value);
+    get('form').requestSubmit();
+    const draft = get('scope-output');
+    const selected = () => draft.value.slice(draft.selectionStart, draft.selectionEnd);
+    const original = '# 📅 May 10\n## Timing\n  **June** 12  \n## Intake brief\n * Target launch window:  May 10  \n';
+    fill('scope-output', original);
+    assert.match(get('timing-message').textContent, /launch window says “May 10”.*Timing says “\*\*June\*\* 12”/);
+    const [timing] = await showSections(get);
+    timing.click();
+    assert.ok(get('excerpt-output').value.includes('June'));
+    get('use-timing').click();
+    assert.equal(draft.value, original.replace('window:  May 10', 'window:  **June** 12'));
+    assert.equal(window.document.activeElement, draft);
+    assert.equal(selected(), '**June** 12');
+    assert.ok(get('timing-review').hidden);
+    assert.equal(get('excerpt-output').value, '');
+    const project = JSON.parse((await save()).text);
+    assert.equal(project.draft, draft.value);
+    assert.equal(project.fields.timing, 'April');
+    const undo = get('undo-restore');
+    assert.equal(undo.textContent, 'Undo timing update');
+    undo.click();
+    assert.equal(draft.value, original);
+    assert.equal(draft.selectionStart, original.lastIndexOf('May 10'));
+    assert.equal(selected(), 'May 10');
+    assert.equal(get('restore-status').textContent, 'Timing update undone.');
+    assert.ok(!get('timing-review').hidden && !get('use-launch').hidden);
+    get('use-launch').click();
+    assert.equal(draft.value, original.replace('**June** 12', 'May 10'));
+    assert.equal(draft.selectionStart, original.indexOf('**June** 12'));
+    assert.equal(selected(), 'May 10');
+    assert.ok(get('timing-review').hidden);
+    fill('scope-output', draft.value + 'More details');
+    assert.ok(undo.hidden);
+    undo.click();
+    assert.ok(draft.value.endsWith('More details'));
+  });
+
+  test(page + ' avoids creating headings or fences and leaves ambiguous timing alone', async t => {
+    const {get, fill} = await openUi(t, standalone);
+    const draft = get('scope-output');
+    for (const value of ['## New heading', '~~~example', '```']) {
+      const text = '## Intake brief\n- Target launch window: ' + value + '\n## Timing\nMay';
+      fill('scope-output', text);
+      assert.ok(!get('timing-review').hidden && get('use-launch').hidden);
+      get('use-launch').click();
+      assert.equal(draft.value, text);
+      get('use-timing').click();
+      assert.equal(draft.value, text.replace(value, 'May'));
+      fill('scope-output', text + '\nJune');
+      assert.ok(get('timing-review').hidden);
+      get('use-timing').click();
+      assert.equal(draft.value, text + '\nJune');
+    }
+  });
+
   test(page + ' previews Markdown, then opens only the draft with a fresh intake', async t => {
     const ui = await openUi(t, standalone);
     const {get, fill, window} = ui;

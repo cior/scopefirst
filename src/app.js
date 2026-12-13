@@ -115,12 +115,19 @@
       const position = count > 1 ? `Repeat ${index} of ${count}. ` : '';
       return `${position}Line ${repeat.number} repeats line ${first.number}. Check whether you need both.`;
     });
+  function canUseLaunch(value) {
+    // Inline wording from the brief becomes a standalone line under Timing.
+    return !/^#{1,6}(?:[ \t]|$)/.test(value) && !Scopebox.createFenceReader()(value);
+  }
   function updateTiming() {
     const mismatch = Scopebox.draftTimingMismatch(scopeOutput.value);
     get('timing-review').hidden = !mismatch;
+    get('use-launch').hidden = !mismatch || !canUseLaunch(mismatch.launch.value);
     const message = get('timing-message');
+    const shorten = value => value.length > 100 ? value.slice(0, 100) + '…' : value;
     const text = mismatch
       ? `Timing on line ${mismatch.timing.number} differs from the target launch window on line ${mismatch.launch.number}.`
+        + ` The launch window says “${shorten(mismatch.launch.value)}” and Timing says “${shorten(mismatch.timing.value)}”.`
       : '';
     if (message.textContent !== text) message.textContent = text;
   }
@@ -208,11 +215,22 @@
   function restoreDraft(text, start, originalLength, restoredLength, selectionStart = start) {
     applyEdit('restore', text, start, originalLength, selectionStart, restoredLength);
   }
+  function useDate(source, target) {
+    const draft = scopeOutput.value;
+    const mismatch = Scopebox.draftTimingMismatch(draft);
+    if (!mismatch || (source === 'launch' && !canUseLaunch(mismatch.launch.value))) return;
+    const {value} = mismatch[source];
+    const {start, end} = mismatch[target];
+    const updated = draft.slice(0, start) + value + draft.slice(end);
+    applyEdit('timing update', updated, start, end - start, start, value.length);
+  }
+  get('use-launch').addEventListener('click', () => useDate('launch', 'timing'));
+  get('use-timing').addEventListener('click', () => useDate('timing', 'launch'));
   get('undo-restore').addEventListener('click', () => {
     if (!beforeEdit) return;
     const {action, text, start, end} = beforeEdit;
     editDraft(text, start, end);
-    get('restore-status').textContent = action === 'move' ? 'Move undone.' : 'Restore undone.';
+    get('restore-status').textContent = action[0].toUpperCase() + action.slice(1) + ' undone.';
   });
   function showScope(draft, {reopened = false} = {}) {
     clearUndo();

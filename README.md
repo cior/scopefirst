@@ -93,6 +93,10 @@ The button appends each new `##` title once, in reference order. It keeps your e
 
 Enter `May 10` under **Timing** and choose **Create scope**. The date appears twice in the draft. Edit just the **Timing** section to say `June 12`. The warning below the draft points to both lines. Choose **Select launch window** or **Select timing** to highlight the wording you want to edit. Neither button changes the draft or the intake.
 
+To keep June 12, choose **Use Timing for both**. To go back to May 10, choose **Use launch window for both**. The editor copies the chosen wording, including Markdown, and selects the replacement. **Undo timing update** restores the original text until your next draft edit. The editor hides the launch window option if the wording could start a heading or code block.
+
+Only the draft changes. The intake still says May 10, so regenerating the scope brings that date back. Update the intake too if you want to use the new date in future drafts.
+
 The editor and CLI compare the `- Target launch window:` entry under `## Intake brief` with the single nonblank line under `## Timing`. They compare the wording shown in printable HTML, ignoring case and extra spaces. For example, `**May** 10` matches `May 10`. They skip missing values, multiple launch entries and multi-line schedules. Different wording can describe the same date, so review both lines before making changes.
 
 ## Move a section without cutting and pasting
