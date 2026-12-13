@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
-import {scope, changeMessage, checklist, openIntakeTopics, parseProject, projectSpec, draftSections, sectionChanges, renderHtml, createFenceReader, matchingTermLines} from './core.js';
-import {outlinePrompts, parseAvoidTerms, reviewDraft, reviewText} from './review.js';
+import {scope, changeMessage, checklist, openIntakeTopics, parseProject, projectSpec, draftSections, sectionChanges, renderHtml, createFenceReader} from './core.js';
+import {type PhraseChecks, outlinePrompts, parseAvoidTerms, phraseFindings, projectNames, reviewDraft, reviewText} from './review.js';
 import {buildUi} from './ui.js';
 const topicNames: string[] = openIntakeTopics({}).map(([topic]) => topic);
 const help = `scopefirst ui --out scopefirst-ui.html
 scopefirst questions --project FILE [--topic NAME ...] [--format text|json] [--out FILE]
   Topics: ${topicNames.join(', ')}
-scopefirst export --project FILE [--avoid-terms FILE] [--format md|html] [--out FILE]
-scopefirst excerpt (--markdown FILE | --project FILE) (--section TITLE | --section-at LINE TITLE) ... [--avoid-terms FILE] [--format md|html] [--out FILE]
+scopefirst export --project FILE [--avoid-terms FILE] [--avoid-project FILE] [--format md|html] [--out FILE]
+scopefirst excerpt (--markdown FILE | --project FILE) (--section TITLE | --section-at LINE TITLE) ... [--avoid-terms FILE] [--avoid-project FILE] [--format md|html] [--out FILE]
 scopefirst compare (--before-markdown FILE | --before-project FILE | --before-intake FILE) (--after-markdown FILE | --after-project FILE | --after-intake FILE) [--section TITLE ...] [--format text|json]
   Example: scopefirst compare --before-intake project.json --after-project project.json
-scopefirst review (--markdown FILE | --project FILE) [--require-section TITLE ...] [--avoid-terms FILE] [--format text|json]
+scopefirst review (--markdown FILE | --project FILE) [--require-section TITLE ...] [--avoid-terms FILE] [--avoid-project FILE] [--format text|json]
 scopefirst outline --preset website|webapp|retainer|audit --client NAME --agency NAME [--out FILE]
-scopefirst change --client NAME --agency NAME --item TEXT --impact TEXT [--fee TEXT] [--avoid-terms FILE]
+scopefirst change --client NAME --agency NAME --item TEXT --impact TEXT [--fee TEXT] [--avoid-terms FILE] [--avoid-project FILE]
 scopefirst checklist`;
 
 function readText(file: string, kind: 'Project' | 'Markdown' | 'Term list'): string {
@@ -112,14 +112,14 @@ function excerptSections(draft: string, titles: ReadonlyMap<string, number>, atL
   return sections.filter(section => selected.has(section.line));
 }
 
-function firstTermMatch(parts: {line: number, text: string}[], terms: ReturnType<typeof parseAvoidTerms>) {
-  if (!terms.length) return;
+function firstTermMatch(parts: {line: number, text: string}[], checks: PhraseChecks) {
+  if (!checks.terms.length && !checks.names.length) return;
   for (const {line, text} of parts) {
     const readFence = createFenceReader();
     for (const [offset, value] of text.split('\n').entries()) {
       if (!value) continue;
-      const termLines = matchingTermLines(value, terms, !!readFence(value));
-      if (termLines.length) return reviewText([{kind: 'avoided-term', line: line + offset, termLines}]);
+      const matches = phraseFindings(value, line + offset, !!readFence(value), checks);
+      if (matches.length) return reviewText(matches);
     }
   }
 }
@@ -130,11 +130,11 @@ try {
    ui: ['out'],
    questions: ['project', 'topic', 'format', 'out'],
    compare: ['before-markdown', 'before-project', 'before-intake', 'after-markdown', 'after-project', 'after-intake', 'section', 'format'],
-   review: ['markdown', 'project', 'require-section', 'avoid-terms', 'format'],
-   export: ['project', 'avoid-terms', 'format', 'out'],
-   excerpt: ['markdown', 'project', 'section', 'section-at', 'avoid-terms', 'format', 'out'],
+   review: ['markdown', 'project', 'require-section', 'avoid-terms', 'avoid-project', 'format'],
+   export: ['project', 'avoid-terms', 'avoid-project', 'format', 'out'],
+   excerpt: ['markdown', 'project', 'section', 'section-at', 'avoid-terms', 'avoid-project', 'format', 'out'],
    outline: ['preset', 'client', 'agency', 'out'],
-   change: ['client', 'agency', 'item', 'impact', 'fee', 'avoid-terms'],
+   change: ['client', 'agency', 'item', 'impact', 'fee', 'avoid-terms', 'avoid-project'],
    checklist: [],
  };
  if (!Object.hasOwn(allowed, command)) throw new Error('Unknown command');
@@ -182,7 +182,20 @@ try {
    if (flags[intake]) return readIntakeScope(req(intake));
    return flags[project] ? readDraft(req(project)) : readMarkdown(req(markdown), project);
  };
- const readTerms = () => flags['avoid-terms'] ? parseAvoidTerms(readText(req('avoid-terms'), 'Term list')) : [];
+ const readChecks = (): PhraseChecks => {
+   const checks: PhraseChecks = {terms: [], names: []};
+   if (flags['avoid-terms']) {
+     const text = readText(req('avoid-terms'), 'Term list');
+     if (text.trimStart().startsWith('{') && parseProject(text)) {
+       throw new Error('Use --avoid-project for a saved Scopefirst project');
+     }
+     checks.terms = parseAvoidTerms(text);
+   }
+   if (flags['avoid-project']) {
+     checks.names = projectNames(readProject(req('avoid-project')).fields);
+   }
+   return checks;
+ };
  if(command==='ui'){req('out');write(buildUi());}
  else if (command === 'questions') {
    const format = flags.format ?? 'text';
@@ -200,7 +213,7 @@ try {
    if (format !== 'md' && format !== 'html') throw new Error('Use --format md or html');
    if (command === 'excerpt' && !titles.size && !atLines.size) throw new Error('Choose at least one --section TITLE or --section-at LINE TITLE');
    const parts = command === 'excerpt' ? excerptSections(inputDraft(), titles, atLines) : [{line: 1, text: readDraft(req('project'))}];
-   const match = firstTermMatch(parts, readTerms());
+   const match = firstTermMatch(parts, readChecks());
    if (match) {
      process.stderr.write('Export blocked. ' + match);
      process.exitCode = 1;
@@ -235,14 +248,14 @@ try {
    const format = flags.format ?? 'text';
    if (format !== 'text' && format !== 'json') throw new Error('Use --format text or json');
    const draft = inputDraft();
-   const terms = readTerms();
-   const findings = reviewDraft(draft, titles, terms);
-   write(format === 'json' ? JSON.stringify({findings}) + '\n' : reviewText(findings, terms.length));
+   const checks = readChecks();
+   const findings = reviewDraft(draft, titles, checks);
+   write(format === 'json' ? JSON.stringify({findings}) + '\n' : reviewText(findings, checks));
    if (findings.length) process.exitCode = 1;
  }
  else if (command === 'change') {
    const message = changeMessage({client: req('client'), provider: req('agency'), change: req('item'), impact: req('impact'), fee: flags.fee});
-   const match = firstTermMatch([{line: 1, text: message}], readTerms());
+   const match = firstTermMatch([{line: 1, text: message}], readChecks());
    if (match) {
      process.stderr.write('Message blocked. ' + match);
      process.exitCode = 1;

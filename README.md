@@ -363,6 +363,22 @@ The check looks for literal substrings anywhere on a single draft line, includin
 
 Use up to 100 distinct phrases in a file up to 2 MiB. Blank lines are skipped and duplicates use the first line number. An empty or invalid list stops the review with exit code 2.
 
+#### Check names from a previous project
+
+If you have the earlier Scopefirst JSON file, use `--avoid-project` to check its client and project names without copying them into a separate list.
+
+```sh
+node dist/cli.js review --markdown revised.md --avoid-project earlier.json
+node dist/cli.js review --project current.json --avoid-project earlier.json --avoid-terms terms.txt --format json
+node dist/cli.js export --project current.json --avoid-project earlier.json --out revised.md
+```
+
+If the previous client appears on line 8, the report says `Line 8 — Matches --avoid-project client name`. JSON gives `{"kind":"avoided-name","line":8,"fields":["client"]}`. A line can match both `client` and `project`. When you also use `--avoid-terms`, list matches appear separately with their original list line numbers.
+
+The earlier project can have a blank draft. Only the two name fields supply phrases. Blank names are skipped and identical names count once under `client`. If both are blank or the project is invalid, the command exits with code 2. Use a neutral filename because paths can appear in shell history and file errors.
+
+The same matching rules apply to `review`, `export`, `excerpt` and `change`. A match blocks the output of the last three commands. For example, if the old name appears only under **Budget**, you can still export a **Deliverables** excerpt.
+
 #### Stop an export if a phrase matches
 
 Pass the same list to `export` or `excerpt` to check the Markdown before printing it, saving it or turning it into HTML.
@@ -374,9 +390,9 @@ node dist/cli.js excerpt --project scopefirst-project.json --section Deliverable
 
 For example, an old client name in **Budget** blocks the full export but leaves a **Deliverables** excerpt available if that section has no matches. Only the selected text counts. Intake answers and change notes outside the draft have no effect.
 
-On the first match, the command exits with code 1, leaves standard output empty and creates no file with `--out`. Standard error gives the line in the original draft and the matching list line numbers. An invalid list stops the command with code 2. Use `--out` to keep existing files intact because shell redirection can truncate a file before the command starts.
+On the first match, the command exits with code 1, leaves standard output empty and creates no file with `--out`. Standard error gives the line in the original draft and the matching list line numbers or project fields. An invalid list stops the command with code 2. Use `--out` to keep existing files intact because shell redirection can truncate a file before the command starts.
 
-The [matching limits](#catch-an-old-client-name-before-sharing) still apply. Review the result yourself, especially when formatting splits a name. Without `--avoid-terms`, both commands skip this check.
+The [matching limits](#catch-an-old-client-name-before-sharing) still apply. Review the result yourself, especially when formatting splits a name. If you omit both `--avoid-terms` and `--avoid-project`, both commands skip this check.
 
 ### Check for missing or repeated headings
 
@@ -436,7 +452,7 @@ node dist/cli.js change --client 'Acme Bakery' --agency 'Northwind Studio' --ite
 node dist/cli.js checklist
 ```
 
-The optional `--avoid-terms` flag checks the entire generated change message, including the greeting, fee and signature, against the [same phrase list used for scopes](#catch-an-old-client-name-before-sharing). On the first match, `change` prints only the message and list line numbers to standard error, leaves standard output empty and exits with code 1. An invalid list stops the command with code 2.
+Use `--avoid-terms` or `--avoid-project` together or separately to check the entire generated change message, including the greeting, fee and signature, against [phrases or saved names](#catch-an-old-client-name-before-sharing). On the first matching line, `change` reports the message line number and matching list lines or project fields on standard error, leaves standard output empty and exits with code 1. An invalid list or project stops the command with code 2.
 
 The `outline` presets (`website`, `webapp`, `retainer`, `audit`) supply prompts, not actual project details. Replace placeholders and review all output before use. Supply `--out` to create a Markdown file without overwriting an existing one. Commands print to standard output unless an output file is specified and never send messages.
 

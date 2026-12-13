@@ -3309,6 +3309,100 @@ test('CLI excerpt rejects incomplete or ambiguous selections without leaking a p
   assert.match(run('export', '--project', input, ...work).stderr, /Invalid option/);
 });
 
+test('CLI review checks saved names alongside a phrase list without quoting either source', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-names-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const earlier = path.join(temp, 'earlier.json');
+  const file = path.join(temp, 'draft.md');
+  const list = path.join(temp, 'terms.txt');
+  const ui = await openUi(t, true);
+  for (const [id, value] of Object.entries({...sample, client: 'Old Café', project: '[Site_2]'})) ui.fill(id, value);
+  const saved = (await projectFiles(ui).save()).text;
+  assert.equal(JSON.parse(saved).draft, null);
+  fs.writeFileSync(earlier, saved);
+  fs.writeFileSync(list, 'Unused\n\nInternal');
+  const draft = ['## **OLD**  Cafe\u0301', 'Internal Old Café \\[Site\\_2\\]', '~~~',
+    '**Old** Café', '[Site_2]', '~~~', sample.provider, sample.impact].join('\r\n');
+  fs.writeFileSync(file, draft);
+  const args = ['review', '--markdown', file, '--avoid-project', earlier, '--avoid-terms', list];
+  const report = run(...args, '--format', 'json');
+  assert.equal(report.status, 1, report.stderr);
+  assert.equal(report.stderr, '');
+  assert.deepEqual(JSON.parse(report.stdout), {findings: [
+    {kind: 'avoided-name', line: 1, fields: ['client']},
+    {kind: 'avoided-term', line: 2, termLines: [3]},
+    {kind: 'avoided-name', line: 2, fields: ['client', 'project']},
+    {kind: 'avoided-name', line: 5, fields: ['project']},
+  ]});
+  const text = run(...args);
+  assert.equal(text.status, 1);
+  assert.match(text.stdout, /Line 2 — Matches --avoid-project client and project names/);
+  assert.doesNotMatch(text.stdout + text.stderr, /Café|Site|Internal|Northwind|earlier\.json/i);
+  assert.equal(fs.readFileSync(earlier, 'utf8'), saved);
+  assert.equal(fs.readFileSync(file, 'utf8'), draft);
+});
+
+test('CLI blocks old names before export or messaging and checks only the selected excerpt', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-block-names-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const earlier = path.join(temp, 'earlier.json');
+  const current = path.join(temp, 'current.json');
+  const output = path.join(temp, 'scope.html');
+  const project = JSON.parse((await projectFiles(await openUi(t, true)).save()).text);
+  project.fields.project = 'Old site';
+  project.draft = 'New designs';
+  fs.writeFileSync(earlier, JSON.stringify(project));
+  project.fields.project = 'New site';
+  project.draft = '## Work\nNew designs\n## Notes\nOld **site**';
+  fs.writeFileSync(current, JSON.stringify(project));
+  const check = ['--avoid-project', earlier];
+  const args = ['--project', current, ...check];
+  for (const command of [['export'], ['excerpt', '--section', 'Notes']]) {
+    const result = run(...command, ...args, '--format', 'html', '--out', output);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+    assert.equal(result.stderr, 'Export blocked. Line 4 — Matches --avoid-project project name\n');
+    assert.equal(fs.existsSync(output), false);
+  }
+  const clean = run('excerpt', ...args, '--section', 'Work');
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.equal(clean.stdout, '## Work\nNew designs');
+  const message = run('change', '--client', sample.client, '--agency', sample.provider,
+    '--item', sample.change, '--impact', 'Update old site', ...check);
+  assert.equal(message.status, 1);
+  assert.equal(message.stdout, '');
+  assert.equal(message.stderr, 'Message blocked. Line 11 — Matches --avoid-project project name\n');
+});
+
+test('CLI deduplicates saved names and refuses absent, invalid or misrouted project data', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-bad-names-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const earlier = path.join(temp, 'earlier.json');
+  const file = path.join(temp, 'scope.md');
+  const output = path.join(temp, 'out.md');
+  fs.writeFileSync(file, '## Work\nNew designs');
+  const project = JSON.parse((await projectFiles(await openUi(t, true)).save()).text);
+  const args = ['excerpt', '--markdown', file, '--section', 'Work', '--out', output];
+  for (const source of [JSON.stringify(project), '{"client":"Private"}', Buffer.from([0xff]), 'x'.repeat(2 ** 21 + 1)]) {
+    fs.writeFileSync(earlier, source);
+    const result = run(...args, '--avoid-project', earlier);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.doesNotMatch(result.stderr, /Private|New designs/);
+    assert.equal(fs.existsSync(output), false);
+  }
+  project.fields.client = 'Old site';
+  project.fields.project = 'OLD   SITE';
+  fs.writeFileSync(earlier, JSON.stringify(project));
+  const wrong = run(...args, '--avoid-terms', earlier);
+  assert.equal(wrong.status, 2);
+  assert.match(wrong.stderr, /Use --avoid-project/);
+  assert.equal(fs.existsSync(output), false);
+  const clean = run('review', '--markdown', file, '--avoid-project', earlier);
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.match(clean.stdout, /Checked 1 saved name\./);
+});
+
 test('CLI change checks the complete message before writing any text', t => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-checked-change-'));
   t.after(() => fs.rmSync(temp, {recursive: true, force: true}));

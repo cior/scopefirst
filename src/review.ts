@@ -1,5 +1,5 @@
-import {type AvoidTerm, matchingTermLines, createFenceReader, draftOverlaps, draftDuplicates, draftPlaceholders, draftTimingMismatch, emptyDraftSections, inline, sectionHeading} from './core.js';
-export {parseAvoidTerms} from './core.js';
+import {type AvoidTerm, parseAvoidTerms, matchingTermLines, createFenceReader, draftOverlaps, draftDuplicates, draftPlaceholders, draftTimingMismatch, emptyDraftSections, inline, sectionHeading} from './core.js';
+export {parseAvoidTerms};
 
 const presets = {
   website: {
@@ -40,7 +40,10 @@ const prompts = [...Object.values(presets), common]
   .flatMap(prompt => [prompt, inline(prompt)]);
 export const presetPattern = new RegExp(prompts.map(text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'));
 
+const nameFields = ['client', 'project'] as const;
+
 type Finding =
+  | {kind: 'avoided-name', line: number, fields: (typeof nameFields[number])[]}
   | {kind: 'avoided-term', line: number, termLines: number[]}
   | {kind: 'missing-section', requirement: number}
   | {kind: 'duplicate-section', requirement: number, line: number, firstLine: number}
@@ -52,8 +55,32 @@ type Finding =
   | {kind: 'timing', line: number, launchLine: number}
   | {kind: 'overlap', line: number, includedLine: number};
 
+export type PhraseChecks = {terms: AvoidTerm[], names: AvoidTerm[]};
+
+export function projectNames(fields: Record<string, string>) {
+  // Keep one line per field so matches still identify the right field if the client is blank.
+  const names = nameFields.map(field => fields[field]).join('\n');
+  if (!names.trim()) throw new Error('--avoid-project needs a client or project name');
+  return parseAvoidTerms(names);
+}
+
+export function phraseFindings(text: string, line: number, inFence: boolean, {terms, names}: PhraseChecks) {
+  const findings: Finding[] = [];
+  if (terms.length) {
+    const termLines = matchingTermLines(text, terms, inFence);
+    if (termLines.length) findings.push({kind: 'avoided-term', line, termLines});
+  }
+  if (names.length) {
+    const matched = matchingTermLines(text, names, inFence);
+    if (matched.length) findings.push({
+      kind: 'avoided-name', line, fields: matched.map(index => nameFields[index - 1]!),
+    });
+  }
+  return findings;
+}
+
 export function reviewDraft(draft: string, required: ReadonlyMap<string, number> = new Map(),
-  terms: readonly AvoidTerm[] = []): Finding[] {
+  checks: PhraseChecks = {terms: [], names: []}): Finding[] {
   if (!draft.trim() || draft.includes('\0')) throw new Error('Choose a nonblank text draft');
   const findings: Finding[] = [];
   const firstLines = new Map<number, number>();
@@ -87,10 +114,9 @@ export function reviewDraft(draft: string, required: ReadonlyMap<string, number>
       findings.push({kind: 'empty-section', line});
       empty = emptySections.next().value;
     }
-    // Examples and headings are shared too. Report only positions in the two files.
-    if (terms.length) {
-      const termLines = matchingTermLines(text, terms, !!fence);
-      if (termLines.length) findings.push({kind: 'avoided-term', line, termLines});
+    // Examples and headings are shared too.
+    if (checks.terms.length || checks.names.length) {
+      findings.push(...phraseFindings(text, line, !!fence, checks));
     }
     let count = 0;
     for (const match of draftPlaceholders(text)) count++;
@@ -117,13 +143,21 @@ export function reviewDraft(draft: string, required: ReadonlyMap<string, number>
   return findings;
 }
 
-export function reviewText(findings: Finding[], termCount = 0): string {
-  if (!findings.length && termCount) return `Checked ${termCount} listed ${termCount === 1 ? 'term' : 'terms'}. No matches or other review findings.\n`;
+export function reviewText(findings: Finding[], checks?: PhraseChecks): string {
+  if (!findings.length && checks) {
+    const sources = [];
+    const {names, terms} = checks;
+    if (names.length) sources.push(names.length === 1 ? '1 saved name' : '2 saved names');
+    if (terms.length) sources.push(`${terms.length} listed ${terms.length === 1 ? 'term' : 'terms'}`);
+    if (sources.length) return `Checked ${sources.join(' and ')}. No matches or other review findings.\n`;
+  }
   if (!findings.length) return 'No matching placeholders, preset prompts, empty sections, timing differences, repeated items, overlapping items or unclosed code blocks found.\n';
   return findings.map(finding => {
     if (finding.kind === 'missing-section') return `Missing section for --require-section #${finding.requirement}`;
     const prefix = 'Line ' + finding.line + ' — ';
     switch (finding.kind) {
+      case 'avoided-name': return prefix + 'Matches --avoid-project ' + finding.fields.join(' and ') +
+        (finding.fields.length === 1 ? ' name' : ' names');
       case 'avoided-term': return prefix + 'Matches --avoid-terms ' +
         (finding.termLines.length === 1 ? 'line ' : 'lines ') + finding.termLines.join(', ');
       case 'duplicate-section': return prefix + `Repeated heading for --require-section #${finding.requirement}, first seen on line ${finding.firstLine}`;
