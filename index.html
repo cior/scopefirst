@@ -157,6 +157,9 @@
   <label>Required titles<textarea id="required-titles" rows="3" placeholder="Deliverables&#10;Revision cap" aria-describedby="required-hint heading-status" autocomplete="off"></textarea></label>
   <button type="button" id="use-headings" class="secondary">Use current headings</button>
   <button type="button" id="clear-titles" class="link" hidden>Clear list</button>
+  <label class="phrase-option"><input type="checkbox" id="block-required" autocomplete="off" aria-describedby="required-block-hint">Require each listed section before sharing the full scope</label>
+  <p id="required-block-hint">Copy and both downloads for the current scope need a valid list and one nonempty section per title. You can still save the project or share selected sections.</p>
+  <p id="required-blocked" role="status" tabindex="-1" hidden></p>
   <div id="required-findings" class="section-changes"></div>
 </details>
 <details class="previous" id="saved-scope">

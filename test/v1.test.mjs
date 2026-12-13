@@ -1064,6 +1064,86 @@ for (const standalone of [false, true]) {
     assert.ok(!get('required-review').open);
   });
 
+  test(page + ' can require nonempty sections for full scope copies and downloads only', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {open, save, downloads} = projectFiles(ui);
+    const copied = [];
+    Object.defineProperty(window.navigator, 'clipboard', {value: {writeText: async text => copied.push(text)}});
+    const work = '## Work\nLogo';
+    await open(work, 'scope.md');
+    get('replace-project').click();
+    fill('required-titles', ' Work \nWORK\nTiming');
+    get('block-required').click();
+    const notice = get('required-blocked');
+    for (const [id, extra, issue] of [
+      ['copy-scope', '\n~~~\n## Timing\n~~~', 'Missing'],
+      ['download', '\n## Timing\nMay\n## TIMING\nJune', 'Repeated'],
+      ['download-html', '\n## Timing\n- \n•', 'Empty'],
+    ]) {
+      fill('scope-output', work + extra);
+      assert.ok(notice.hidden);
+      get('required-review').open = false;
+      get(id).click();
+      assert.ok(get('required-review').open);
+      assert.equal(window.document.activeElement, notice);
+      assert.match(notice.textContent, /Full scope blocked/);
+      assert.ok(get('required-findings').textContent.startsWith(issue + ' · Timing'));
+    }
+    assert.deepEqual(copied, []);
+    assert.equal(downloads.length, 0);
+    get('required-findings').querySelector('button').click();
+    const field = get('scope-output');
+    assert.equal(field.value.slice(field.selectionStart, field.selectionEnd), '## Timing\n- \n•');
+    const [first] = await showSections(get);
+    first.click();
+    assert.equal((await save('excerpt-md')).text, work);
+    const project = (await save()).text;
+    assert.doesNotMatch(project, /block-required|WORK/);
+    assert.equal(JSON.parse(project).draft, field.value);
+    const complete = work + '\n## Timing\nMay\n## Optional';
+    fill('scope-output', complete);
+    assert.ok(notice.hidden);
+    get('copy-scope').click();
+    assert.deepEqual(copied, [complete]);
+    assert.equal((await save('download')).text, complete);
+    assert.equal((await save('download-html')).text, renderHtml(complete));
+    await open(project);
+    get('replace-project').click();
+    assert.ok(!get('block-required').checked);
+  });
+
+  test(page + ' rechecks required titles at export and keeps phrase blocking independent', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {open, save, downloads} = projectFiles(ui);
+    const draft = '## Work\nLogo';
+    await open(draft, 'scope.md');
+    get('replace-project').click();
+    get('block-required').click();
+    const notice = get('required-blocked');
+    get('download').click();
+    assert.match(notice.textContent, /at least one required title/);
+    fill('required-titles', Array.from({length: 101}, (_, i) => String(i)).join('\n'));
+    get('download').click();
+    assert.match(notice.textContent, /100 titles/);
+    fill('required-titles', 'Work');
+    get('scope-output').value = draft + '\n~~~';
+    get('download').click();
+    assert.match(notice.textContent, /Check paused/);
+    assert.match(get('required-findings').textContent, /line 3/);
+    fill('scope-output', draft);
+    fill('phrases', 'Logo');
+    get('block-phrases').click();
+    get('download').click();
+    assert.match(get('phrase-location').textContent, /Sharing blocked/);
+    assert.equal(downloads.length, 0);
+    get('clear-titles').click();
+    assert.ok(!get('block-required').checked && get('block-phrases').checked);
+    get('clear-phrases').click();
+    assert.equal((await save('download')).text, draft);
+  });
+
   test(page + ' adds only distinct reference headings and keeps checking after the comparison closes', async t => {
     const ui = await openUi(t, standalone);
     const {get, fill, window} = ui;

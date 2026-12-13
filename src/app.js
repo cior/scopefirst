@@ -394,6 +394,14 @@
     }
   }
   function canShare(field) {
+    if (field === scopeOutput && blockRequired.checked && !updateRequired()) {
+      get('action-status').textContent = '';
+      get('required-review').open = true;
+      requiredBlocked.textContent = 'Full scope blocked. ' + requiredStatus.textContent;
+      requiredBlocked.hidden = false;
+      requiredBlocked.focus();
+      return false;
+    }
     const source = field === scopeOutput ? 'Draft' : field === changeOutput ? 'Message' : 'Selection';
     const reason = sharingProblem(source, field.value);
     if (!reason) return true;
@@ -523,9 +531,12 @@
   const requiredTitles = get('required-titles');
   const requiredStatus = get('required-status');
   const requiredFindings = get('required-findings');
+  const blockRequired = get('block-required');
+  const requiredBlocked = get('required-blocked');
   function resetReviewLists() {
     cancelPhraseImport();
     requiredTitles.value = '';
+    blockRequired.checked = false;
     get('required-review').open = false;
     phrases.value = '';
     blockPhrases.checked = false;
@@ -542,17 +553,19 @@
     return titles;
   }
   function updateRequired(useCurrent = false) {
+    requiredBlocked.hidden = true;
+    requiredBlocked.textContent = '';
     requiredFindings.replaceChildren();
     const titles = titleList();
     get('use-headings').hidden = titles.size > 0;
-    get('clear-titles').hidden = !titles.size;
+    get('clear-titles').hidden = !titles.size && !blockRequired.checked;
     if (!titles.size && !useCurrent) {
-      requiredStatus.textContent = '';
-      return;
+      requiredStatus.textContent = blockRequired.checked ? 'Add at least one required title.' : '';
+      return false;
     }
     if (titles.size > maxSections) {
       requiredStatus.textContent = `Check up to ${maxSections} titles at a time.`;
-      return;
+      return false;
     }
     const groups = new Map();
     try {
@@ -564,12 +577,12 @@
     } catch (error) {
       requiredStatus.textContent = 'Check paused';
       requiredFindings.textContent = error.message;
-      return;
+      return false;
     }
     if (useCurrent && !titles.size) {
       if (!groups.size) {
         requiredStatus.textContent = 'No named ## headings found.';
-        return;
+        return false;
       }
       for (const [key, group] of groups) titles.set(key, group[0].title);
       requiredTitles.value = [...titles.values()].join('\n');
@@ -578,32 +591,40 @@
       requiredTitles.focus();
     }
     const list = document.createElement('ul');
-    let missing = 0, repeated = 0;
+    let missing = 0, repeated = 0, empty = 0;
     for (const [key, title] of titles) {
       const sections = groups.get(key) ?? [];
-      if (sections.length === 1) continue;
-      const item = document.createElement('li');
+      let problem;
       if (!sections.length) {
         missing++;
-        item.textContent = 'Missing · ' + title;
-      } else {
+        problem = 'Missing';
+      } else if (sections.length > 1) {
         repeated++;
-        item.append('Repeated · ' + title, document.createElement('br'));
-        for (const section of sections) item.append(selectButton(scopeOutput, 'current', section));
-      }
+        problem = 'Repeated';
+      } else if (blockRequired.checked && !Scopebox.emptyDraftSections(sections[0].text).next().done) {
+        empty++;
+        problem = 'Empty';
+      } else continue;
+      const item = document.createElement('li');
+      item.textContent = problem + ' · ' + title;
+      if (sections.length) item.append(document.createElement('br'));
+      for (const section of sections) item.append(selectButton(scopeOutput, 'current', section));
       list.append(item);
     }
     if (list.childElementCount) requiredFindings.append(list);
-    const summary = missing || repeated
-      ? `${missing} missing · ${repeated} repeated`
-      : `${titles.size} of ${titles.size} present once`;
+    const problems = missing + repeated + empty;
+    const summary = problems
+      ? `${missing} missing · ${repeated} repeated` + (empty ? ` · ${empty} empty` : '')
+      : `${titles.size} of ${titles.size} present once` + (blockRequired.checked ? ' with content' : '');
     if (requiredStatus.textContent !== summary) requiredStatus.textContent = summary;
+    return problems === 0;
   }
   function headingNotice(message = '') {
     const status = get('heading-status');
     status.hidden = !message;
     status.textContent = message;
   }
+  blockRequired.addEventListener('change', () => updateRequired());
   requiredTitles.addEventListener('input', () => {
     headingNotice();
     updateRequired();
@@ -614,6 +635,7 @@
   });
   get('clear-titles').addEventListener('click', () => {
     requiredTitles.value = '';
+    blockRequired.checked = false;
     headingNotice();
     updateRequired();
     requiredTitles.focus();

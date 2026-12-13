@@ -53,7 +53,7 @@ The check looks for whole words and phrases in the current draft, ignoring case.
 
 ## Find empty sections before sharing
 
-If you delete the last item under `## Deliverables` and leave the heading, the editor counts an empty section. Choose **Select next empty section** to highlight the heading. Add the missing text or remove the heading. The button cycles through the draft, and the count updates as you edit. You can still export the draft as written.
+If you delete the last item under `## Deliverables` and leave the heading, the editor counts an empty section. Choose **Select next empty section** to highlight the heading. Add the missing text or remove the heading. The button cycles through the draft, and the count updates as you edit. Empty sections are warnings by default.
 
 The editor and CLI check named `##` sections using the same boundaries as **Share selected sections**. Blank lines and lone bullet markers (`-`, `*`, `+`, `•`) leave a section empty. A subsection heading or fenced example counts as content. The check cannot judge completeness.
 
@@ -61,11 +61,15 @@ The editor and CLI check named `##` sections using the same boundaries as **Shar
 
 Before reorganizing a draft, open **Check required sections** and choose **Use current headings**. Delete any optional titles from the list. You can also type your own titles, one per line without the hashes. For example, add `Revision cap` even if your draft doesn't have that section yet.
 
-The summary updates as you edit, even when the panel is closed. If you delete **Revision cap** and paste **Timing** twice, expand the panel to see the missing title and select each copy of **Timing** by line number. The check leaves the draft unchanged and never blocks an export.
+The summary updates as you edit, even when the panel is closed. If you delete **Revision cap** and paste **Timing** twice, expand the panel to see the missing title and select each copy of **Timing** by line number.
+
+Turn on **Require each listed section before sharing the full scope** to stop **Copy**, **Download Markdown** and **Download HTML** for the current scope if a required section is missing, repeated or [empty](#find-empty-sections-before-sharing). For example, a lone bullet under **Revision cap** blocks the download until you fill it in. An empty optional section stays a warning. The buttons also stop if the list is blank or the editor cannot check the draft.
+
+You can still save the project, share selected sections, copy a change message or export the previous draft. Manual copying bypasses the check. Review the content yourself because even a placeholder like `TBD` counts as text.
 
 The check ignores case, surrounding spaces, repeated entries in your list and headings inside fenced examples. It supports up to 100 distinct titles and 100 named `##` sections. Close any unfinished code block to resume checking. For the command line, use [`--require-section`](#check-for-missing-or-repeated-headings).
 
-The list stays in this tab when you regenerate the draft. Choose **Clear list** to start over. Changing the client, studio or project name, replacing the project or reloading the page also clears the list. Project saves and exports leave it out.
+The list and checkbox stay in this tab when you regenerate the draft. **Clear list** clears the titles and turns blocking off. Changing the client, studio or project name, replacing the project or reloading the page also resets both. Project saves and exports leave them out.
 
 ### Catch a section you already deleted
 
