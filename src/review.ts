@@ -1,4 +1,4 @@
-import {type AvoidTerm, parseAvoidTerms, matchingTermLines, createFenceReader, draftOverlaps, draftDuplicates, draftPlaceholders, draftTimingMismatch, emptyDraftSections, inline, sectionHeading} from './core.js';
+import {type AvoidTerm, parseAvoidTerms, matchingTermLines, createFenceReader, draftOverlaps, draftDuplicates, draftComments, draftPlaceholders, draftTimingMismatch, emptyDraftSections, inline, sectionHeading} from './core.js';
 export {parseAvoidTerms};
 
 const presets = {
@@ -50,6 +50,7 @@ type Finding =
   | {kind: 'duplicate-item', line: number, firstLine: number}
   | {kind: 'empty-section', line: number}
   | {kind: 'unclosed-fence', line: number}
+  | {kind: 'html-comment', line: number, count: number, unclosed: boolean}
   | {kind: 'placeholder', line: number, count: number}
   | {kind: 'preset', line: number}
   | {kind: 'timing', line: number, launchLine: number}
@@ -87,6 +88,8 @@ export function reviewDraft(draft: string, required: ReadonlyMap<string, number>
   const mismatch = draftTimingMismatch(draft);
   const emptySections = emptyDraftSections(draft);
   let empty = emptySections.next().value;
+  const comments = draftComments(draft);
+  let comment = comments.next().value;
   const duplicates = draftDuplicates(draft);
   let duplicate = duplicates.next().value;
   const overlaps = draftOverlaps(draft);
@@ -117,6 +120,16 @@ export function reviewDraft(draft: string, required: ReadonlyMap<string, number>
     // Examples and headings are shared too.
     if (checks.terms.length || checks.names.length) {
       findings.push(...phraseFindings(text, line, !!fence, checks));
+    }
+    if (comment?.line === line) {
+      let count = 0;
+      let unclosed = false;
+      while (comment?.line === line) {
+        count++;
+        unclosed = !comment.closed;
+        comment = comments.next().value;
+      }
+      findings.push({kind: 'html-comment', line, count, unclosed});
     }
     let count = 0;
     for (const match of draftPlaceholders(text)) count++;
@@ -151,7 +164,7 @@ export function reviewText(findings: Finding[], checks?: PhraseChecks): string {
     if (terms.length) sources.push(`${terms.length} listed ${terms.length === 1 ? 'term' : 'terms'}`);
     if (sources.length) return `Checked ${sources.join(' and ')}. No matches or other review findings.\n`;
   }
-  if (!findings.length) return 'No matching placeholders, preset prompts, empty sections, timing differences, repeated items, overlapping items or unclosed code blocks found.\n';
+  if (!findings.length) return 'No matching placeholders, HTML comments, preset prompts, empty sections, timing differences, repeated items, overlapping items or unclosed code blocks found.\n';
   return findings.map(finding => {
     if (finding.kind === 'missing-section') return `Missing section for --require-section #${finding.requirement}`;
     const prefix = 'Line ' + finding.line + ' — ';
@@ -164,6 +177,8 @@ export function reviewText(findings: Finding[], checks?: PhraseChecks): string {
       case 'duplicate-item': return prefix + 'Repeated list item, first seen on line ' + finding.firstLine;
       case 'empty-section': return prefix + 'Empty section. Add content or remove the heading';
       case 'unclosed-fence': return prefix + 'Close the code block that starts here';
+      case 'html-comment': return prefix + finding.count + ' possible HTML comment' +
+        (finding.count === 1 ? '' : 's') + (finding.unclosed ? ' (unclosed)' : '') + '. Check for internal notes before sharing';
       case 'placeholder': return prefix + (finding.count === 1 ? '1 possible placeholder' : finding.count + ' possible placeholders');
       case 'preset': return prefix + 'Unedited preset prompt';
       case 'timing': return prefix + 'Timing differs from the target launch window on line ' + finding.launchLine;

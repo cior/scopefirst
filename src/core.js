@@ -118,6 +118,33 @@ function draftPlaceholders(draft) {
     // Match inside sentences, but leave ordinary phrases like "to agree on dates" alone.
     return draft.matchAll(/(?<![\p{L}\p{M}\p{N}_])(?:tbd|tbc|to[ \t]+be[ \t]+(?:agreed|confirmed|decided|determined)|to[ \t]+agree(?=\.?[ \t]*$))(?![\p{L}\p{M}\p{N}_])/gimu);
 }
+// Keep source offsets for the editor and line ranges for excerpt review.
+function* draftComments(draft) {
+    if (!draft.includes('<!--'))
+        return;
+    const readFence = createFenceReader();
+    let opening;
+    let line = 0;
+    for (const row of draft.matchAll(/([^\r\n]*)(?:\r\n?|\n|$)/g)) {
+        line++;
+        const text = row[1];
+        if (!opening && readFence(text))
+            continue;
+        for (const marker of text.matchAll(/<!--|-->/g)) {
+            const index = row.index + marker.index;
+            if (marker[0] === '<!--') {
+                opening ??= { index, line };
+            }
+            else if (opening) {
+                yield { ...opening, end: index + 3, lastLine: line, closed: true };
+                opening = undefined;
+            }
+        }
+    }
+    // Select just the opener so editing it won't erase the rest of the draft.
+    if (opening)
+        yield { ...opening, end: opening.index + 4, lastLine: line, closed: false };
+}
 function firstDraftOverlap(draft) {
     return draftOverlaps(draft).next().value ?? null;
 }
@@ -535,5 +562,5 @@ ${blocks.join('\n')}
 }
 const checklist = ['Confirm the project goal and intended audience.', 'List deliverables and explicit exclusions.', 'Identify stakeholders and existing assets.', 'Agree a launch window and any revision cap.', 'Record assumptions, pricing, and how change requests are handled.', 'Review the editable outline together before work begins.'];
 
-globalThis.Scopebox = Object.freeze({termKey, parseAvoidTerms, matchingTermLines, createFenceReader, sectionHeading, draftSections, sectionChanges, emptyDraftSections, scope, changeMessage, renderHtml, intakeQuestions, firstScopeOverlap, firstDraftOverlap, draftOverlaps, draftDuplicates, draftTimingMismatch, draftPlaceholders, projectSpec, parseProject, presetPattern: /\[Describe the website audience and purpose\]|\\\[Describe the website audience and purpose\\\]|\[List pages and included design work\]|\\\[List pages and included design work\\\]|\[List pages and handoff materials\]|\\\[List pages and handoff materials\\\]|\[Describe the users and problem\]|\\\[Describe the users and problem\\\]|\[List agreed workflows and integrations\]|\\\[List agreed workflows and integrations\\\]|\[List features and handoff materials\]|\\\[List features and handoff materials\\\]|\[Describe the ongoing support objective\]|\\\[Describe the ongoing support objective\\\]|\[List recurring services and service window\]|\\\[List recurring services and service window\\\]|\[List recurring outputs and reporting cadence\]|\\\[List recurring outputs and reporting cadence\\\]|\[Describe the audit objective and boundaries\]|\\\[Describe the audit objective and boundaries\\\]|\[List the systems and review activities\]|\\\[List the systems and review activities\\\]|\[List findings and review materials\]|\\\[List findings and review materials\\\]|\[List exclusions\]|\\\[List exclusions\\\]|\[List assumptions\]|\\\[List assumptions\\\]|\[Agree revision cap\]|\\\[Agree revision cap\\\]/});
+globalThis.Scopebox = Object.freeze({termKey, parseAvoidTerms, matchingTermLines, createFenceReader, sectionHeading, draftSections, sectionChanges, emptyDraftSections, scope, changeMessage, renderHtml, intakeQuestions, firstScopeOverlap, firstDraftOverlap, draftOverlaps, draftDuplicates, draftTimingMismatch, draftPlaceholders, draftComments, projectSpec, parseProject, presetPattern: /\[Describe the website audience and purpose\]|\\\[Describe the website audience and purpose\\\]|\[List pages and included design work\]|\\\[List pages and included design work\\\]|\[List pages and handoff materials\]|\\\[List pages and handoff materials\\\]|\[Describe the users and problem\]|\\\[Describe the users and problem\\\]|\[List agreed workflows and integrations\]|\\\[List agreed workflows and integrations\\\]|\[List features and handoff materials\]|\\\[List features and handoff materials\\\]|\[Describe the ongoing support objective\]|\\\[Describe the ongoing support objective\\\]|\[List recurring services and service window\]|\\\[List recurring services and service window\\\]|\[List recurring outputs and reporting cadence\]|\\\[List recurring outputs and reporting cadence\\\]|\[Describe the audit objective and boundaries\]|\\\[Describe the audit objective and boundaries\\\]|\[List the systems and review activities\]|\\\[List the systems and review activities\\\]|\[List findings and review materials\]|\\\[List findings and review materials\\\]|\[List exclusions\]|\\\[List exclusions\\\]|\[List assumptions\]|\\\[List assumptions\\\]|\[Agree revision cap\]|\\\[Agree revision cap\\\]/});
 })();

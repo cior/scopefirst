@@ -89,7 +89,7 @@
 </details>
 <div id="empty" class="empty"><div class="empty-icon">✺</div><h3>Less guessing. More making.</h3><p>Your project outline and change-request message will show up here.</p></div><div id="results" hidden><p class="muted notice">Review the outline with your client. Editable project outline for discussion, not a legal contract or legal advice.</p><div class="section-label"><h3>Project scope</h3><button type="button" id="copy-scope" class="link">Copy</button></div>
 <p id="draft-only" class="muted" hidden>Edit the scope here. Intake answers are blank. Download your edits before entering client, studio or project names, which clear the draft.</p>
-<textarea id="scope-output" class="output" aria-label="Project scope" aria-describedby="draft-overlap-message duplicate-message timing-message empty-section-count placeholder-count preset-count"></textarea>
+<textarea id="scope-output" class="output" aria-label="Project scope" aria-describedby="draft-overlap-message duplicate-message timing-message empty-section-count comment-count placeholder-count preset-count"></textarea>
 <div id="restore-feedback">
   <span id="restore-status" role="status"></span>
   <button type="button" id="undo-restore" class="secondary" hidden>Undo restore</button>
@@ -117,6 +117,11 @@
 <div id="empty-section-review" hidden>
   <span id="empty-section-count" role="status"></span>
   <button type="button" id="next-empty-section" class="secondary" aria-describedby="empty-section-count">Select next empty section</button>
+</div>
+<div id="comment-review" hidden>
+  <span id="comment-count" role="status"></span>
+  <button type="button" id="next-comment" class="secondary" aria-describedby="comment-count comment-hint">Select next comment</button>
+  <span id="comment-hint">Exports keep these notes. Remove internal comments before sharing.</span>
 </div>
 <div id="placeholder-review" hidden>
   <span id="placeholder-count" role="status"></span>

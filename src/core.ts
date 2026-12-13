@@ -110,6 +110,30 @@ export function draftPlaceholders(draft: string) {
   return draft.matchAll(/(?<![\p{L}\p{M}\p{N}_])(?:tbd|tbc|to[ \t]+be[ \t]+(?:agreed|confirmed|decided|determined)|to[ \t]+agree(?=\.?[ \t]*$))(?![\p{L}\p{M}\p{N}_])/gimu);
 }
 
+// Keep source offsets for the editor and line ranges for excerpt review.
+export function* draftComments(draft: string) {
+  if (!draft.includes('<!--')) return;
+  const readFence = createFenceReader();
+  let opening: {index: number, line: number} | undefined;
+  let line = 0;
+  for (const row of draft.matchAll(/([^\r\n]*)(?:\r\n?|\n|$)/g)) {
+    line++;
+    const text = row[1]!;
+    if (!opening && readFence(text)) continue;
+    for (const marker of text.matchAll(/<!--|-->/g)) {
+      const index = row.index + marker.index;
+      if (marker[0] === '<!--') {
+        opening ??= {index, line};
+      } else if (opening) {
+        yield {...opening, end: index + 3, lastLine: line, closed: true};
+        opening = undefined;
+      }
+    }
+  }
+  // Select just the opener so editing it won't erase the rest of the draft.
+  if (opening) yield {...opening, end: opening.index + 4, lastLine: line, closed: false};
+}
+
 export function firstDraftOverlap(draft: string) {
   return draftOverlaps(draft).next().value ?? null;
 }

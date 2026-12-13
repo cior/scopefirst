@@ -51,6 +51,14 @@ If the draft says “Fixed fee, travel TBD”, choose **Select next placeholder*
 
 The check looks for whole words and phrases in the current draft, ignoring case. It flags “TBD”, “TBC”, “to be agreed”, “to be confirmed”, “to be decided” and “to be determined”. It also flags “to agree” at the end of a line, with or without a final period. Review the matches yourself. The check can miss other wording and never changes or blocks an export.
 
+## Check for internal notes in HTML comments
+
+A note like `<!-- ask the team about pricing -->` can disappear in a Markdown preview. The Markdown file still contains it, and Scopefirst’s HTML export displays it as text.
+
+Choose **Select next comment** to highlight the whole note, even across lines. If the closing `-->` is missing, the editor selects just the opening `<!--`. The count updates as you edit. Review and remove private notes yourself before sharing. The offline warning leaves exports unchanged.
+
+The editor and CLI look for literal comment markers outside top-level fenced code examples. Inline examples can trigger a warning. The check can miss notes written in other formats.
+
 ## Find empty sections before sharing
 
 If you delete the last item under `## Deliverables` and leave the heading, the editor counts an empty section. Choose **Select next empty section** to highlight the heading. Add the missing text or remove the heading. The button cycles through the draft, and the count updates as you edit. Empty sections are warnings by default.
@@ -354,6 +362,8 @@ For example, if line 8 includes a logo and line 14 excludes the same item, the r
 
 Use one UTF-8 file up to 2 MiB with a nonblank draft. Line numbers start at 1 in the draft. The default output is text. JSON returns a `findings` array with a `kind` and, for findings tied to draft text, a `line`. A `timing` finding gives the Timing line in `line` and the target launch window line in `launchLine`. A `placeholder` adds `count`, an `overlap` adds `includedLine` and a `preset` marks an unchanged prompt. An `unclosed-fence` points to the opening line of an unfinished code block.
 
+An `html-comment` finding counts [possible HTML comments](#check-for-internal-notes-in-html-comments) starting on the same line. It includes `count` and sets `unclosed` to true if a closing marker is missing. The report omits the notes.
+
 An `empty-section` finding points to the heading line and omits the heading text. Each [repeated list item](#find-repeated-list-items) adds a `duplicate-item` finding with the repeated line in `line` and the original in `firstLine`. The report omits the item text.
 
 The command exits with `0` for no matches, `1` for findings and `2` for an input or command error. Review the wording yourself even after a clean result. The same heading and bullet rules as the offline page apply, so paraphrases, renamed sections and partially rewritten prompts can slip through.
@@ -414,6 +424,8 @@ node dist/cli.js excerpt --markdown scope.md --section Deliverables --section 'N
 ```
 
 For example, if both selected sections list the same logo, the second command stops and points to both lines in `scope.md`. A `TBD` in an unselected **Budget** section leaves the excerpt available. The full export checks the entire saved draft.
+
+A strict excerpt also stops if a selected section starts inside an HTML comment, even when the opening marker is outside the selection. Comments confined to omitted sections leave the excerpt available.
 
 Any finding stops the command with exit code 1. The report goes to standard error, standard output stays empty and `--out` creates no file. You can combine `--strict` with `--avoid-terms` and `--avoid-project`. Run `review --require-section` separately to check for missing or repeated headings. Without `--strict`, exports keep their usual behavior.
 

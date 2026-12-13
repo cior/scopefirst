@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
-import {scope, changeMessage, checklist, openIntakeTopics, parseProject, projectSpec, draftSections, sectionChanges, renderHtml, createFenceReader} from './core.js';
+import {scope, changeMessage, checklist, openIntakeTopics, parseProject, projectSpec, draftSections, draftComments, sectionChanges, renderHtml, createFenceReader} from './core.js';
 import {type PhraseChecks, outlinePrompts, parseAvoidTerms, phraseFindings, projectNames, reviewDraft, reviewText} from './review.js';
 import {buildUi} from './ui.js';
 const topicNames: string[] = openIntakeTopics({}).map(([topic]) => topic);
@@ -115,7 +115,19 @@ function excerptSections(draft: string, titles: ReadonlyMap<string, number>, atL
 
 type DraftPart = {line: number, text: string};
 
-function strictExportReport(parts: DraftPart[], checks: PhraseChecks) {
+function strictExportReport(parts: DraftPart[], checks: PhraseChecks, source?: string) {
+  // An omitted section can open a comment around a selected heading.
+  if (source) {
+    let index = 0;
+    for (const comment of draftComments(source)) {
+      while (parts[index] && parts[index]!.line <= comment.line) index++;
+      const part = parts[index];
+      if (!part) break;
+      if (part.line <= comment.lastLine) {
+        return `Line ${part.line} — Selected section starts inside an HTML comment opened on line ${comment.line}\n`;
+      }
+    }
+  }
   // Leave gaps for omitted lines so cross-section findings point into the original draft.
   const lines: string[] = [];
   for (const {line, text} of parts) {
@@ -230,9 +242,10 @@ try {
    const format = flags.format ?? 'md';
    if (format !== 'md' && format !== 'html') throw new Error('Use --format md or html');
    if (command === 'excerpt' && !titles.size && !atLines.size) throw new Error('Choose at least one --section TITLE or --section-at LINE TITLE');
-   const parts = command === 'excerpt' ? excerptSections(inputDraft(), titles, atLines) : [{line: 1, text: readDraft(req('project'))}];
+   const source = command === 'excerpt' ? inputDraft() : readDraft(req('project'));
+   const parts = command === 'excerpt' ? excerptSections(source, titles, atLines) : [{line: 1, text: source}];
    const checks = readChecks();
-   const match = flags.strict ? strictExportReport(parts, checks) : firstTermMatch(parts, checks);
+   const match = flags.strict ? strictExportReport(parts, checks, command === 'excerpt' ? source : undefined) : firstTermMatch(parts, checks);
    if (match) {
      process.stderr.write('Export blocked. ' + match);
      process.exitCode = 1;

@@ -139,6 +139,7 @@
   bindSelection('timing', Scopebox.draftTimingMismatch);
   const presetPattern = new RegExp(Scopebox.presetPattern, 'g');
   const matches = {
+    comment: {label: 'possible HTML comment', find: Scopebox.draftComments},
     placeholder: {label: 'possible placeholder', find: Scopebox.draftPlaceholders},
     preset: {label: 'unedited preset prompt', find: text => text.matchAll(presetPattern)},
     'empty-section': {label: 'empty section', find: Scopebox.emptyDraftSections},
@@ -167,8 +168,8 @@
       const target = nextMatch(find(scopeOutput.value));
       if (!target) return;
       scopeOutput.focus();
-      const text = target.heading ?? target[0];
-      scopeOutput.setSelectionRange(target.index, target.index + text.length);
+      const end = target.end ?? target.index + (target.heading ?? target[0]).length;
+      scopeOutput.setSelectionRange(target.index, end);
     });
   }
   // A reopened draft may already contain manual edits.
@@ -222,7 +223,7 @@
     updateDraftReview();
     const draftOnly = draft !== null && !fields.some(id => form.contains(get(id)) && get(id).value);
     get('draft-only').hidden = !draftOnly;
-    scopeOutput.setAttribute('aria-describedby', 'draft-overlap-message duplicate-message timing-message empty-section-count placeholder-count preset-count' + (draftOnly ? ' draft-only' : ''));
+    scopeOutput.setAttribute('aria-describedby', 'draft-overlap-message duplicate-message timing-message empty-section-count comment-count placeholder-count preset-count' + (draftOnly ? ' draft-only' : ''));
     get('results').hidden = draft === null;
     resetComparison();
     clearSaved();

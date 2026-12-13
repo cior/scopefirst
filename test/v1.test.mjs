@@ -2593,6 +2593,34 @@ for (const standalone of [false, true]) {
     assert.equal(get('previous-output').value, edited);
   });
 
+  test(page + ' selects HTML comments without changing the draft or swallowing text after a stray opener', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    for (const [key, value] of Object.entries(sample)) fill(key, value);
+    get('form').requestSubmit();
+    const draft = get('scope-output');
+    const first = '<!-- ask the team\nabout delivery -->';
+    const second = '<!-- check price -->';
+    const example = '~~~html\n<!-- example -->\n~~~';
+    const text = '📦 ' + first + second + '\n' + example + '\n<!-- unfinished\nKeep this paragraph.';
+    fill('scope-output', text);
+    assert.equal(get('comment-review').hidden, false);
+    assert.equal(get('comment-count').textContent, '3 possible HTML comments');
+    assert.match(draft.getAttribute('aria-describedby'), /comment-count/);
+    draft.setSelectionRange(0, 0);
+    for (const expected of [first, second, '<!--', first]) {
+      get('next-comment').click();
+      assert.equal(window.document.activeElement, draft);
+      assert.equal(draft.value.slice(draft.selectionStart, draft.selectionEnd), expected);
+    }
+    assert.equal((await projectFiles(ui).save('download')).text, text);
+    fill('scope-output', second);
+    assert.equal(get('comment-count').textContent, '1 possible HTML comment');
+    fill('scope-output', example);
+    assert.equal(get('comment-review').hidden, true);
+    assert.equal(get('comment-count').textContent, '');
+  });
+
   test(page + ' selects draft placeholders in order, preserving surrounding text', async t => {
     const {window, get, fill} = await openUi(t, standalone);
     for (const [key, value] of Object.entries({...sample, timing: 'TBC', price: 'Fixed fee, travel TBD'})) fill(key, value);
@@ -3581,6 +3609,53 @@ test('CLI change checks the complete message before writing any text', t => {
   assert.equal(invalid.status, 2);
   assert.equal(invalid.stdout, '');
   assert.match(invalid.stderr, /at least one phrase/);
+});
+
+test('CLI review counts HTML comments by opening line without quoting notes or flagging fenced examples', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-comments-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const input = path.join(temp, 'scope.md');
+  const draft = [
+    '## Work', 'A <!-- first private note --> B <!-- confidential', 'second line -->',
+    '````html', '```', '<!-- example -->', '````', 'TBD', '<!-- private reminder',
+  ].join('\r\n');
+  fs.writeFileSync(input, draft);
+  const args = ['review', '--markdown', input];
+  const result = run(...args, '--format', 'json');
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {findings: [
+    {kind: 'html-comment', line: 2, count: 2, unclosed: false},
+    {kind: 'placeholder', line: 8, count: 1},
+    {kind: 'html-comment', line: 9, count: 1, unclosed: true},
+  ]});
+  const report = run(...args);
+  assert.match(report.stdout, /Line 2 — 2 possible HTML comments/);
+  assert.match(report.stdout, /Line 9 — 1 possible HTML comment \(unclosed\)/);
+  assert.doesNotMatch(report.stdout + report.stderr, /private|confidential|second line|reminder/i);
+  assert.equal(fs.readFileSync(input, 'utf8'), draft);
+});
+
+test('strict exports catch internal comments even when an excerpt omits both delimiters', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-excerpt-comments-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const input = path.join(temp, 'project.json');
+  const output = path.join(temp, 'scope.html');
+  const project = JSON.parse((await projectFiles(await openUi(t, true)).save()).text);
+  project.draft = '## Work\nDesign\n<!--\n## Estimates\nPrivate estimate\n## Notes\n-->\n## Timing\nFriday';
+  fs.writeFileSync(input, JSON.stringify(project));
+  for (const args of [['export'], ['excerpt', '--section', 'Work'], ['excerpt', '--section', 'Estimates']]) {
+    const result = run(...args, '--project', input, '--strict', '--format', 'html', '--out', output);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /HTML comment/);
+    assert.doesNotMatch(result.stderr, /Private|estimate/i);
+    if (args.includes('Estimates')) assert.match(result.stderr, /Line 4 .*opened on line 3/);
+    assert.equal(fs.existsSync(output), false);
+  }
+  const clean = run('excerpt', '--project', input, '--section', 'Timing', '--strict');
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.equal(clean.stdout, '## Timing\nFriday');
+  assert.equal(run('export', '--project', input).stdout, project.draft);
 });
 
 test('CLI strict export blocks review findings before writing and leaves ordinary exports unchanged', async t => {

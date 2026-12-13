@@ -60,4 +60,4 @@
 .changes .restore:hover{background:#e0efdf}
 #restore-feedback{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;color:#345a40}
 #restore-status:not(:empty){margin:8px 0;flex:1 1 14em}
-#empty-section-review,#placeholder-review,#preset-review{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 12px;padding:10px 12px;border-radius:8px;background:#fff4df;color:#69431e;font-size:13px}
+#empty-section-review,#comment-review,#placeholder-review,#preset-review{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 12px;padding:10px 12px;border-radius:8px;background:#fff4df;color:#69431e;font-size:13px}
