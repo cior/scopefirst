@@ -129,6 +129,8 @@ test('timing review skips matching, missing and ambiguous schedules', async () =
   const timing = '## Timing\nJune 12\n';
   for (const draft of [
     scope({...sample, timing: 'May [tentative]'}), brief, timing,
+    brief + '## Timing\n**May** 10',
+    '## Intake brief\n- Target launch window: May \\[tentative\\]\n## Timing\nMay [tentative]',
     brief + '## Timing\n  MAY\t 10  ', brief + '## Timing\n\n## Notes\nJune 12',
     brief + timing + 'July 3', brief + timing + timing, brief + brief + timing,
     '## Notes\n- Target launch window: May 10\n' + timing,
@@ -156,6 +158,20 @@ test('repeated items stay within one heading and skip examples, quantities and p
   }
   const generated = scope({...sample, included: '• Home page\n2. HOME page'});
   assert.equal([...draftDuplicates(generated)].length, 1);
+});
+
+test('draft overlap compares visible labels once and preserves literal stars and quantities', async () => {
+  const {draftOverlaps, draftDuplicates, firstScopeOverlap} = await import('../dist/core.js');
+  const inputs = {...sample, included: '**Logo**', excluded: 'Logo'};
+  assert.equal(firstScopeOverlap(inputs), null);
+  assert.deepEqual([...draftOverlaps(scope(inputs))], []);
+  assert.deepEqual([...draftDuplicates(scope({...inputs, included: '**Logo**\nLogo'}))], []);
+  const draft = ['## Included work', '- **Style** guide', '- File\\_name', '- **TBD**',
+    '- **2** pages', '- **Logo', '- \\*\\*Badge\\*\\*', '## Not included',
+    '- Style **GUIDE**', '- file_name', '- **TBD**', '- pages', '- Logo', '- Badge',
+    '- Cafe\u0301', '## Deliverables', '- Café'].join('\r\n');
+  assert.deepEqual([...draftOverlaps(draft)].map(({source, excluded, label}) =>
+    [source.number, excluded.number, label]), [[2, 9, 'Style GUIDE'], [3, 10, 'file_name'], [17, 15, 'Café']]);
 });
 
 test('draft overlap uses the first matching exclusion even when sections move or repeat', async () => {
@@ -1146,11 +1162,13 @@ for (const standalone of [false, true]) {
     for (const [id, value] of Object.entries({...sample, timing: 'May 10'})) fill(id, value);
     get('form').requestSubmit();
     assert.ok(warning.hidden);
-    const edited = draft.value.replace('## Timing\n\nMay 10', '## Timing\n\nJune 12');
+    fill('scope-output', draft.value.replace('## Timing\n\nMay 10', '## Timing\n\n**May** 10'));
+    assert.ok(warning.hidden);
+    const edited = draft.value.replace('**May** 10', '**June** 12');
     fill('scope-output', edited);
     assert.ok(!warning.hidden);
     assert.match(get('timing-message').textContent, /Timing on line \d+ differs .*line 10\./);
-    for (const [button, value] of [['select-launch', 'May 10'], ['select-timing', 'June 12']]) {
+    for (const [button, value] of [['select-launch', 'May 10'], ['select-timing', '**June** 12']]) {
       get(button).click();
       assert.equal(window.document.activeElement, draft);
       assert.equal(draft.value.slice(draft.selectionStart, draft.selectionEnd), value);
@@ -2258,6 +2276,23 @@ for (const standalone of [false, true]) {
     assert.equal(get('changed-lines').children.length, 0);
   });
 
+  test(page + ' shows visible conflict labels and selects the original Markdown', async t => {
+    const {get, fill} = await openUi(t, standalone);
+    for (const [key, value] of Object.entries(sample)) fill(key, value);
+    get('form').requestSubmit();
+    const draft = get('scope-output');
+    const text = '## Not included\n- Style **guide**\n## Deliverables\n- **Style** guide';
+    fill('scope-output', text);
+    assert.match(get('draft-overlap-message').textContent, /“Style guide”.*line 4.*line 2/);
+    for (const [id, expected] of [['select-source', '- **Style** guide'], ['select-exclusion', '- Style **guide**']]) {
+      get(id).click();
+      assert.equal(draft.value.slice(draft.selectionStart, draft.selectionEnd), expected);
+    }
+    assert.equal(draft.value, text);
+    fill('scope-output', text.replace('**Style**', '**Print**'));
+    assert.ok(get('draft-overlap').hidden);
+  });
+
   test(page + ' cycles through conflicting exclusions without changing the draft or the intake', async t => {
     const {get, fill} = await openUi(t, standalone);
     const inputs = {...sample, included: '1. Home page', deliverables: '+ Style guide',
@@ -3362,7 +3397,8 @@ test('CLI review reports every repeat against its first line alongside exclusion
   t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
   const file = path.join(temp, 'scope.md');
   const draft = ['## Included work', '- Private layout', '## Not included', '- Private layout',
-    '+ PRIVATE\tlayout', '2) Private **layout**'].join('\r\n');
+    '+ PRIVATE\tlayout', '2) Private **layout**', '## Intake brief', '- Target launch window: May 10',
+    '## Timing', '**May** 10'].join('\r\n');
   fs.writeFileSync(file, draft);
   const args = ['review', '--markdown', file];
   const result = run(...args, '--format', 'json');
@@ -3372,6 +3408,7 @@ test('CLI review reports every repeat against its first line alongside exclusion
     {kind: 'duplicate-item', line: 5, firstLine: 4},
     {kind: 'overlap', line: 5, includedLine: 2},
     {kind: 'duplicate-item', line: 6, firstLine: 4},
+    {kind: 'overlap', line: 6, includedLine: 2},
   ]);
   const report = run(...args);
   assert.equal(report.status, 1, report.stderr);

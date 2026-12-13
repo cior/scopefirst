@@ -43,8 +43,11 @@ export function overlapItem(line: string, draft = false): string {
   const marker = /^(?:[-*+•]|\d{1,9}[.)])\s+/.exec(text);
   if (draft && !marker) return '';
   let label = marker ? text.slice(marker[0].length) : text;
-  // scope() adds "- " around pasted markers that bullets() preserves.
-  if (draft) label = label.replace(/^(?:[+•]|\d{1,9}[.)])\s+/, '');
+  if (draft) {
+    // Strip pasted markers before formatting so bold quantities stay part of the item.
+    label = label.replace(/^(?:[+•]|\d{1,9}[.)])\s+/, '');
+    label = formatInline(label, 'text').trim().normalize();
+  }
   return label.replace(/\s+/g, ' ');
 }
 
@@ -272,7 +275,7 @@ export function draftTimingMismatch(draft: string) {
     if (section === 'timing') timing = entry;
     else launch = entry;
   }
-  const key = (text: string) => text.toLowerCase().replace(/\s+/g, ' ');
+  const key = (text: string) => termKey(formatInline(text, 'text'));
   if (!launch || !timing || key(launch.value) === key(timing.value)) return null;
   return {launch, timing};
 }
@@ -291,7 +294,7 @@ export function* draftDuplicates(draft: string) {
     if (!lists.has(section)) continue;
     const label = overlapItem(line, true);
     if (!label) continue;
-    const key = overlapKey(formatInline(label, 'text').trim().replace(/\s+/g, ' '));
+    const key = overlapKey(label);
     if (!key) continue;
     const repeat = {number, start, end: start + line.length};
     const first = seen.get(key);
@@ -375,7 +378,7 @@ export function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-// The phrase checker and the printable document must interpret bold and escapes alike.
+// Draft checks and the printable document must interpret bold and escapes alike.
 export function formatInline(line: string, output: 'html' | 'text'): string {
   const html = output === 'html';
   const escape = html ? escapeHtml : (value: string) => value;

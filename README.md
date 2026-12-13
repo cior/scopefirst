@@ -68,7 +68,7 @@ The list stays in this tab when you regenerate the draft. Choose **Clear list** 
 
 Enter `May 10` under **Timing** and choose **Create scope**. The date appears twice in the draft. Edit just the **Timing** section to say `June 12`. The warning below the draft points to both lines. Choose **Select launch window** or **Select timing** to highlight the wording you want to edit. Neither button changes the draft or the intake.
 
-The editor and CLI compare the `- Target launch window:` entry under `## Intake brief` with the single nonblank line under `## Timing`. They ignore case and extra spaces. They skip missing values, multiple launch entries and multi-line schedules. Different wording can describe the same date, so review both lines before making changes.
+The editor and CLI compare the `- Target launch window:` entry under `## Intake brief` with the single nonblank line under `## Timing`. They compare the wording shown in printable HTML, ignoring case and extra spaces. For example, `**May** 10` matches `May 10`. They skip missing values, multiple launch entries and multi-line schedules. Different wording can describe the same date, so review both lines before making changes.
 
 ## Move a section without cutting and pasting
 
@@ -244,6 +244,8 @@ When several exclusions conflict, choose **Next conflict** to review them withou
 The draft check compares list items under `## Not included` with those under `## Included work` and `## Deliverables`, even when you reorder the sections or reopen a project. Keep those headings and put one item per line, starting with `-`, `*`, `+`, `•` or a number like `1.` or `2)` followed by a space. Quantities like `2 pages` keep their numbers. Renamed sections, prose and paraphrases can go undetected.
 
 Both checks ignore case, extra spaces, leading list markers, blank lines, `None`, `N/A` and whole-item placeholders such as `TBD`. Warnings stay out of project files and scope exports.
+
+In a Markdown draft, the editor and CLI compare the wording shown in printable HTML. For example, `- **Style** guide` conflicts with `- Style guide`. The editor selects the original line with its formatting intact. Intake answers are plain text, so stars typed there stay literal.
 
 ## Find repeated list items
 
