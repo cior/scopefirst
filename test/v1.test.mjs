@@ -1075,6 +1075,80 @@ for (const standalone of [false, true]) {
     assert.equal(panel.textContent, '');
   });
 
+  test(page + ' copies only selected section changes and discards stale summaries', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {save} = projectFiles(ui);
+    for (const [id, value] of Object.entries(sample)) fill(id, value);
+    get('form').requestSubmit();
+    const current = '## Same\nUnchanged\n## Timing\nJune\n## Internal\nNew fee\n## Support\nOne week';
+    fill('scope-output', current);
+    const project = await save();
+    await chooseSaved(ui, '## Timing\nMay\n## Same\nUnchanged\n## <em>Work</em>\nOld text\n## Internal\nOld fee\n## Fee\nA\n## FEE\nB');
+    const panel = get('saved-sections');
+    const boxes = [...panel.querySelectorAll('input[type=checkbox]')];
+    assert.deepEqual(boxes.map(box => box.parentElement.textContent),
+      ['Edited · Timing', 'Removed · <em>Work</em>', 'Edited · Internal', 'Added · Support']);
+    assert.ok(boxes.every(box => !box.checked));
+    const summary = panel.querySelector('.change-summary');
+    const preview = summary.querySelector('textarea');
+    const button = summary.querySelector('button');
+    const copied = [];
+    Object.defineProperty(window.navigator, 'clipboard', {value: {writeText: async text => copied.push(text)}});
+    assert.ok(summary.hidden && preview.readOnly);
+    button.click();
+    boxes[3].click();
+    boxes[1].click();
+    boxes[0].click();
+    assert.ok(!summary.hidden);
+    const expected = '- Edited · Timing\n- Removed · <em>Work</em>\n- Added · Support';
+    assert.equal(preview.value, expected);
+    button.click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match(summary.textContent, /Copied/);
+    checkUnsaved(ui, '');
+    assert.equal((await save()).text, project.text);
+    assert.equal((await save('download')).text, current);
+    for (const box of boxes) if (box.checked) box.click();
+    assert.ok(summary.hidden);
+    assert.equal(preview.value, '');
+    assert.doesNotMatch(summary.textContent, /Copied/);
+    boxes[2].click();
+    fill('scope-output', current + ' longer');
+    assert.ok(!summary.isConnected);
+    button.click();
+    assert.deepEqual(copied, [expected]);
+    get('compare-saved').click();
+    assert.equal(panel.querySelector('input:checked'), null);
+    assert.ok(panel.querySelector('.change-summary').hidden);
+  });
+
+  test(page + ' keeps previous and intake summaries independent with manual copy fallback', async t => {
+    const {get, fill, window} = await openUi(t, standalone);
+    for (const [id, value] of Object.entries(sample)) fill(id, value);
+    get('form').requestSubmit();
+    fill('scope-output', 'Intro\n'.repeat(501) + '## Timing\nMay');
+    get('form').requestSubmit();
+    fill('scope-output', '## Timing\nJune');
+    get('compare-scopes').click();
+    const previous = get('previous-sections');
+    previous.querySelector('input').click();
+    get('compare-intake').click();
+    const intake = get('saved-sections');
+    assert.ok(intake.querySelector('.change-summary').hidden);
+    intake.querySelector('input').click();
+    assert.equal(intake.querySelector('textarea').value, '- Removed · Intake brief');
+    get('clear-saved').click();
+    assert.equal(intake.querySelector('textarea'), null);
+    previous.querySelector('.change-summary button').click();
+    const preview = previous.querySelector('textarea');
+    assert.equal(window.document.activeElement, preview);
+    assert.equal(preview.value.slice(preview.selectionStart, preview.selectionEnd), '- Edited · Timing');
+    assert.match(previous.textContent, /keyboard/);
+    get('compare-scopes').click();
+    assert.equal(previous.querySelector('textarea'), null);
+  });
+
   test(page + ' restores one change in a moved section beyond the whole-draft line limit', async t => {
     const ui = await openUi(t, standalone);
     const {get} = ui;

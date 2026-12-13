@@ -401,6 +401,22 @@
     updateRequired();
     requiredTitles.focus();
   });
+  function addChangeSummary(panel, choices) {
+    const summary = get('change-summary').content.firstElementChild.cloneNode(true);
+    const preview = summary.querySelector('textarea');
+    const status = summary.querySelector('[role="status"]');
+    function update() {
+      const selected = choices.filter(choice => choice.box.checked);
+      preview.value = selected.map(choice => '- ' + choice.text).join('\n');
+      summary.hidden = !selected.length;
+      status.textContent = '';
+    }
+    for (const {box} of choices) box.addEventListener('change', update);
+    summary.querySelector('button').addEventListener('click', () => {
+      if (summary.isConnected && preview.value) copy(preview, status);
+    });
+    panel.append(summary);
+  }
   function compareSections(reference, source) {
     const panel = get(reference === previousOutput ? 'previous-sections' : 'saved-sections');
     panel.replaceChildren();
@@ -484,13 +500,25 @@
       return control;
     }
     const list = document.createElement('ul');
+    const choices = [];
     const labels = {repeated: 'Repeated heading', added: 'Added', removed: 'Removed', edited: 'Edited'};
     for (const {kind, before, after} of Scopebox.sectionChanges(earlierSections, destinations)) {
       const label = labels[kind];
       const item = document.createElement('li');
       const title = document.createElement('strong');
       title.textContent = `${label} · ${(after[0] ?? before[0]).title}`;
-      item.append(title, document.createElement('br'));
+      if (kind === 'repeated') {
+        item.append(title, document.createElement('br'));
+      } else {
+        const option = document.createElement('label');
+        option.className = 'change-option';
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.autocomplete = 'off';
+        option.append(box, title);
+        item.append(option);
+        choices.push({box, text: title.textContent});
+      }
       for (const section of before) item.append(selectButton(reference, source, section));
       for (const section of after) item.append(selectButton(scopeOutput, 'current', section));
       if (kind === 'edited') {
@@ -501,9 +529,11 @@
     }
     const hint = document.createElement('p');
     hint.textContent = 'Only named ## sections are compared here. Order is ignored.'
-      + (list.childElementCount ? ' Choose a section link to select the whole section.' : '');
+      + (list.childElementCount ? ' Choose a line number to select the whole section.' : '')
+      + (choices.length ? ' Check titles to preview a change summary without section text.' : '');
     panel.append(list.childElementCount ? 'Section changes' : 'No changes within named sections.', hint);
     if (list.childElementCount) panel.append(list);
+    if (choices.length) addChangeSummary(panel, choices);
   }
   function compareDrafts(reference, source, rows) {
     rows.replaceChildren();

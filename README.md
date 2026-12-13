@@ -140,6 +140,19 @@ The summary matches named `##` headings regardless of order, case or surrounding
 
 The summary uses the [section picker’s boundaries](#share-selected-sections) and supports up to 100 named sections per draft, even beyond the 500-line limit for comparing entire drafts line by line. An unclosed code block prevents the section summary. You can still compare lines within the line limit.
 
+### Copy a short update for a client
+
+After comparing drafts, check the titles you want to mention under **Section changes**. For example, choose **Timing** and **Support** and leave **Budget or price** unchecked. Review **Selected changes** below the list, then choose **Copy change summary**. The copied text might read
+
+```text
+- Edited · Timing
+- Added · Support
+```
+
+The summary includes only the change type and full title of each checked section, in comparison order. Check titles for private details, especially when you include a removed section from an earlier draft. Repeated headings have no checkbox because the comparison can't reliably match them.
+
+This works with the intake, a saved scope or **Previous scope**. Each comparison starts with nothing selected. Editing the draft clears the summaries. Selections and summaries stay out of project saves and scope exports.
+
 ### Restore one edit inside a moved section
 
 Suppose you moved **Timing**, changed the kickoff date and updated the delivery date. To recover just the kickoff date, open **Compare lines in this section** under **Edited · Timing**. Choose a changed line to select it in the full draft. Use the button below its group to [restore that change](#restore-one-change-and-keep-the-rest). If both dates are in one group of consecutive edits, copy just the line you need.
