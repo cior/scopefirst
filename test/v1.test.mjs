@@ -170,6 +170,16 @@ test('draft overlap recognizes pasted bullets inside generated list items', asyn
   assert.equal(draft.slice(excluded.start, excluded.end), '- Home page');
 });
 
+test('overlap distinguishes list numbering from quantities, versions and unmarked prose', async () => {
+  const {firstScopeOverlap, firstDraftOverlap} = await import('../dist/core.js');
+  const items = ['2 pages', '1.5 hours', '3)Logo', '1.Logo', '+Logo', '1234567890. Logo'];
+  const excluded = 'pages\nhours\nLogo';
+  assert.equal(firstScopeOverlap({included: items.join('\n'), excluded}), null);
+  const draft = ['## Included work', ...items.map(item => '- ' + item), 'Logo', '2. None',
+    '   ### Notes', '4. Logo', '## Not included', '+ pages', '1) hours', '- Logo', '+ none'];
+  assert.equal(firstDraftOverlap(draft.join('\n')), null);
+});
+
 async function openUi(t, standalone) {
   const {buildUi} = await import('../dist/ui.js');
   const page = standalone ? buildUi() : fs.readFileSync('index.html', 'utf8');
@@ -1733,6 +1743,48 @@ for (const standalone of [false, true]) {
     assert.equal(get('changed-lines').children.length, 0);
   });
 
+  test(page + ' cycles through conflicting exclusions without changing the draft or the intake', async t => {
+    const {get, fill} = await openUi(t, standalone);
+    const inputs = {...sample, included: '1. Home page', deliverables: '+ Style guide',
+      excluded: ' + HOME page\n12) Style guide\n3. Home page'};
+    for (const [key, value] of Object.entries(inputs)) fill(key, value);
+    assert.match(get('overlap-message').textContent, /“HOME page”/);
+    get('review-exclusion').click();
+    const selection = field => field.value.slice(field.selectionStart, field.selectionEnd);
+    assert.equal(selection(get('excluded')), ' + HOME page');
+    get('form').requestSubmit();
+    const draft = get('scope-output');
+    const original = scope(inputs);
+    const next = get('next-overlap');
+    const message = get('draft-overlap-message');
+    assert.equal(next.hidden, false);
+    assert.match(message.textContent, /1 of 3.*HOME page/);
+    next.click();
+    assert.match(message.textContent, /2 of 3.*Style guide.*Deliverables/);
+    get('select-source').click();
+    assert.equal(selection(draft), '- + Style guide');
+    get('select-exclusion').click();
+    assert.equal(selection(draft), '- 12) Style guide');
+    next.click();
+    assert.match(message.textContent, /3 of 3.*Home page/);
+    get('select-exclusion').click();
+    assert.equal(selection(draft), '- 3. Home page');
+    next.click();
+    assert.match(message.textContent, /1 of 3.*HOME page/);
+    assert.equal(draft.value, original);
+    next.click();
+    fill('scope-output', original.replace('- 3. Home page', '- Other'));
+    assert.match(message.textContent, /1 of 2.*HOME page/);
+    fill('scope-output', draft.value.replace('- 12) Style guide', '- Other'));
+    assert.equal(next.hidden, true);
+    get('select-source').click();
+    assert.equal(selection(draft), '- 1. Home page');
+    fill('scope-output', draft.value.replace('- + HOME page', '- Other'));
+    assert.equal(get('draft-overlap').hidden, true);
+    assert.equal(message.textContent, '');
+    assert.equal(get('excluded').value, inputs.excluded);
+  });
+
   test(page + ' selects both sides of draft conflicts independently of intake and exports', async t => {
     const ui = await openUi(t, standalone);
     const {window, get, fill} = ui;
@@ -2735,6 +2787,21 @@ test('CLI review lists each conflicting exclusion and counts placeholders withou
   assert.match(report.stdout, /Line 14 .*preset prompt/);
   assert.doesNotMatch(report.stdout, /Private|Logo|Travel|Fee|exclusions/i);
   assert.equal(fs.readFileSync(file, 'utf8'), draft);
+});
+
+test('CLI review matches numbered and plus lists under indented headings and skips examples', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-lists-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const file = path.join(temp, 'draft.md');
+  const lines = ['   ## Not included', ' 10)\tPrivate layout', '+ Guide', '2. Example', '1. N/A',
+    ' ## Deliverables', '1. Guide', '~~~', '+ Example', '~~~', '  ## Included work', '+ Private layout', '* N/A'];
+  fs.writeFileSync(file, lines.join('\r\n'));
+  const result = run('review', '--markdown', file, '--format', 'json');
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {findings: [
+    {kind: 'overlap', line: 2, includedLine: 12},
+    {kind: 'overlap', line: 3, includedLine: 7},
+  ]});
 });
 
 test('CLI review requires each requested heading once and keeps titles out of reports', t => {

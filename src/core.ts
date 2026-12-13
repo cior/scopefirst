@@ -38,14 +38,23 @@ export function overlapKey(label: string): string {
   return key === 'n/a' || key === 'none' || isPlaceholder(key) ? '' : key;
 }
 
+export function overlapItem(line: string, draft = false): string {
+  const text = line.trim();
+  const marker = /^(?:[-*+•]|\d{1,9}[.)])\s+/.exec(text);
+  if (draft && !marker) return '';
+  let label = marker ? text.slice(marker[0].length) : text;
+  // scope() adds "- " around pasted markers that bullets() preserves.
+  if (draft) label = label.replace(/^(?:[+•]|\d{1,9}[.)])\s+/, '');
+  return label.replace(/\s+/g, ' ');
+}
+
 export function firstScopeOverlap(input: Input) {
-  const item = (line: string) => line.trim().replace(/^[-*•]\s+/, '').replace(/\s+/g, ' ');
-  const keys = (text = '') => new Set(text.split(/[\r\n]/).map(line => item(line).toLowerCase()));
+  const keys = (text = '') => new Set(text.split(/[\r\n]/).map(line => overlapItem(line).toLowerCase()));
   if (!input.excluded?.trim()) return null;
   const included = keys(input.included);
   const deliverables = keys(input.deliverables);
   for (const match of input.excluded.matchAll(/[^\r\n]+/g)) {
-    const label = item(match[0]);
+    const label = overlapItem(match[0]);
     const key = overlapKey(label);
     if (!key) continue;
     const sources = [];
@@ -193,7 +202,7 @@ export function* draftLines(draft: string) {
     number++;
     const line = match[1]!;
     if (readFence(line)) continue;
-    const heading = /^(#{1,6})(?:[ \t]+(.*))?$/.exec(line);
+    const heading = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/.exec(line);
     if (heading) {
       section = heading[1] === '##' ? (heading[2] ?? '').trim().toLowerCase() : '';
       continue;
@@ -232,17 +241,14 @@ export function draftTimingMismatch(draft: string) {
 }
 
 export function* draftOverlaps(draft: string) {
-  if (!/^##[ \t]+not included[ \t]*$/im.test(draft)) return;
+  if (!/^ {0,3}##[ \t]+not included[ \t]*$/im.test(draft)) return;
   type Line = {section: string, start: number, end: number, number: number};
   // Scan both sides independently so sections can be moved or repeated.
   function* items(excluded: boolean) {
     for (const {section, line, number, start} of draftLines(draft)) {
       const relevant = excluded ? section === 'not included' : section === 'included work' || section === 'deliverables';
       if (!relevant) continue;
-      const bullet = /^[ \t]*[-*•][ \t]+(.+)$/.exec(line);
-      if (!bullet) continue;
-      // Generated drafts can retain a pasted bullet inside the "- " prefix.
-      const label = bullet[1]!.trim().replace(/^•\s+/, '').replace(/\s+/g, ' ');
+      const label = overlapItem(line, true);
       const key = overlapKey(label);
       if (!key) continue;
       yield {key, label, line: {section, number, start, end: start + line.length}};

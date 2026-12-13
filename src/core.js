@@ -45,15 +45,25 @@ function overlapKey(label) {
     const key = label.toLowerCase();
     return key === 'n/a' || key === 'none' || isPlaceholder(key) ? '' : key;
 }
+function overlapItem(line, draft = false) {
+    const text = line.trim();
+    const marker = /^(?:[-*+•]|\d{1,9}[.)])\s+/.exec(text);
+    if (draft && !marker)
+        return '';
+    let label = marker ? text.slice(marker[0].length) : text;
+    // scope() adds "- " around pasted markers that bullets() preserves.
+    if (draft)
+        label = label.replace(/^(?:[+•]|\d{1,9}[.)])\s+/, '');
+    return label.replace(/\s+/g, ' ');
+}
 function firstScopeOverlap(input) {
-    const item = (line) => line.trim().replace(/^[-*•]\s+/, '').replace(/\s+/g, ' ');
-    const keys = (text = '') => new Set(text.split(/[\r\n]/).map(line => item(line).toLowerCase()));
+    const keys = (text = '') => new Set(text.split(/[\r\n]/).map(line => overlapItem(line).toLowerCase()));
     if (!input.excluded?.trim())
         return null;
     const included = keys(input.included);
     const deliverables = keys(input.deliverables);
     for (const match of input.excluded.matchAll(/[^\r\n]+/g)) {
-        const label = item(match[0]);
+        const label = overlapItem(match[0]);
         const key = overlapKey(label);
         if (!key)
             continue;
@@ -211,7 +221,7 @@ function* draftLines(draft) {
         const line = match[1];
         if (readFence(line))
             continue;
-        const heading = /^(#{1,6})(?:[ \t]+(.*))?$/.exec(line);
+        const heading = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/.exec(line);
         if (heading) {
             section = heading[1] === '##' ? (heading[2] ?? '').trim().toLowerCase() : '';
             continue;
@@ -259,7 +269,7 @@ function draftTimingMismatch(draft) {
     return { launch, timing };
 }
 function* draftOverlaps(draft) {
-    if (!/^##[ \t]+not included[ \t]*$/im.test(draft))
+    if (!/^ {0,3}##[ \t]+not included[ \t]*$/im.test(draft))
         return;
     // Scan both sides independently so sections can be moved or repeated.
     function* items(excluded) {
@@ -267,11 +277,7 @@ function* draftOverlaps(draft) {
             const relevant = excluded ? section === 'not included' : section === 'included work' || section === 'deliverables';
             if (!relevant)
                 continue;
-            const bullet = /^[ \t]*[-*•][ \t]+(.+)$/.exec(line);
-            if (!bullet)
-                continue;
-            // Generated drafts can retain a pasted bullet inside the "- " prefix.
-            const label = bullet[1].trim().replace(/^•\s+/, '').replace(/\s+/g, ' ');
+            const label = overlapItem(line, true);
             const key = overlapKey(label);
             if (!key)
                 continue;
@@ -458,5 +464,5 @@ ${blocks.join('\n')}
 }
 const checklist = ['Confirm the project goal and intended audience.', 'List deliverables and explicit exclusions.', 'Identify stakeholders and existing assets.', 'Agree a launch window and any revision cap.', 'Record assumptions, pricing, and how change requests are handled.', 'Review the editable outline together before work begins.'];
 
-globalThis.Scopebox = Object.freeze({createFenceReader, sectionHeading, draftSections, sectionChanges, emptyDraftSections, scope, changeMessage, renderHtml, intakeQuestions, firstScopeOverlap, firstDraftOverlap, draftTimingMismatch, draftPlaceholders, projectSpec, parseProject, presetPattern: /\[Describe the website audience and purpose\]|\\\[Describe the website audience and purpose\\\]|\[List pages and included design work\]|\\\[List pages and included design work\\\]|\[List pages and handoff materials\]|\\\[List pages and handoff materials\\\]|\[Describe the users and problem\]|\\\[Describe the users and problem\\\]|\[List agreed workflows and integrations\]|\\\[List agreed workflows and integrations\\\]|\[List features and handoff materials\]|\\\[List features and handoff materials\\\]|\[Describe the ongoing support objective\]|\\\[Describe the ongoing support objective\\\]|\[List recurring services and service window\]|\\\[List recurring services and service window\\\]|\[List recurring outputs and reporting cadence\]|\\\[List recurring outputs and reporting cadence\\\]|\[Describe the audit objective and boundaries\]|\\\[Describe the audit objective and boundaries\\\]|\[List the systems and review activities\]|\\\[List the systems and review activities\\\]|\[List findings and review materials\]|\\\[List findings and review materials\\\]|\[List exclusions\]|\\\[List exclusions\\\]|\[List assumptions\]|\\\[List assumptions\\\]|\[Agree revision cap\]|\\\[Agree revision cap\\\]/});
+globalThis.Scopebox = Object.freeze({createFenceReader, sectionHeading, draftSections, sectionChanges, emptyDraftSections, scope, changeMessage, renderHtml, intakeQuestions, firstScopeOverlap, firstDraftOverlap, draftOverlaps, draftTimingMismatch, draftPlaceholders, projectSpec, parseProject, presetPattern: /\[Describe the website audience and purpose\]|\\\[Describe the website audience and purpose\\\]|\[List pages and included design work\]|\\\[List pages and included design work\\\]|\[List pages and handoff materials\]|\\\[List pages and handoff materials\\\]|\[Describe the users and problem\]|\\\[Describe the users and problem\\\]|\[List agreed workflows and integrations\]|\\\[List agreed workflows and integrations\\\]|\[List features and handoff materials\]|\\\[List features and handoff materials\\\]|\[Describe the ongoing support objective\]|\\\[Describe the ongoing support objective\\\]|\[List recurring services and service window\]|\\\[List recurring services and service window\\\]|\[List recurring outputs and reporting cadence\]|\\\[List recurring outputs and reporting cadence\\\]|\[Describe the audit objective and boundaries\]|\\\[Describe the audit objective and boundaries\\\]|\[List the systems and review activities\]|\\\[List the systems and review activities\\\]|\[List findings and review materials\]|\\\[List findings and review materials\\\]|\[List exclusions\]|\\\[List exclusions\\\]|\[List assumptions\]|\\\[List assumptions\\\]|\[Agree revision cap\]|\\\[Agree revision cap\\\]/});
 })();

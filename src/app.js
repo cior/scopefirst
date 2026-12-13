@@ -82,8 +82,19 @@
     updateMatchCounts();
     updateRequired();
   }
-  function updateDraftOverlap() {
-    const match = Scopebox.firstDraftOverlap(scopeOutput.value);
+  let currentOverlap;
+  const nextOverlap = get('next-overlap');
+  function updateDraftOverlap(index = 0) {
+    // Keep only the selected pair of ranges, even for long lists of exclusions.
+    let count = 0;
+    currentOverlap = undefined;
+    for (const pair of Scopebox.draftOverlaps(scopeOutput.value)) {
+      if (count === index) currentOverlap = pair;
+      count++;
+    }
+    const match = currentOverlap;
+    nextOverlap.hidden = count < 2;
+    nextOverlap.onclick = count < 2 ? null : () => updateDraftOverlap((index + 1) % count);
     get('draft-overlap').hidden = !match;
     const message = get('draft-overlap-message');
     if (!match) {
@@ -92,7 +103,8 @@
     }
     const label = match.label.length > 120 ? match.label.slice(0, 120) + '…' : match.label;
     const section = match.source.section === 'deliverables' ? 'Deliverables' : 'Included work';
-    const text = `“${label}” appears under “${section}” on line ${match.source.number} and “Not included” on line ${match.excluded.number}.`;
+    const position = count > 1 ? `Conflict ${index + 1} of ${count}. ` : '';
+    const text = `${position}“${label}” appears under “${section}” on line ${match.source.number} and “Not included” on line ${match.excluded.number}.`;
     if (message.textContent !== text) message.textContent = text;
   }
   function updateTiming() {
@@ -112,8 +124,8 @@
       scopeOutput.setSelectionRange(range.start, range.end);
     });
   }
-  bindSelection('source', Scopebox.firstDraftOverlap);
-  bindSelection('excluded', Scopebox.firstDraftOverlap, 'exclusion');
+  bindSelection('source', () => currentOverlap);
+  bindSelection('excluded', () => currentOverlap, 'exclusion');
   bindSelection('launch', Scopebox.draftTimingMismatch);
   bindSelection('timing', Scopebox.draftTimingMismatch);
   const presetPattern = new RegExp(Scopebox.presetPattern, 'g');

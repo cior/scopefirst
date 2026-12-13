@@ -205,9 +205,11 @@ Enter `Home page` under **What’s included?** and `- home page` under **Not inc
 
 The intake check compares each **Not included** line with **What’s included?** and **Deliverables**.
 
-The draft has its own check. For example, if you add `- Style guide` under **Not included** while it's still listed under **Deliverables**, the warning below the draft shows both line numbers. Choose **Select included item** or **Select exclusion** to highlight the line you want to edit. The first conflicting exclusion appears until you resolve it. Editing the draft leaves the intake answers unchanged.
+The draft has its own check. For example, if **Deliverables** lists `1. Style guide` and **Not included** lists `+ Style guide`, the warning below the draft shows both line numbers. Choose **Select included item** or **Select exclusion** to highlight either line.
 
-The draft check compares bullet items under `## Not included` with those under `## Included work` and `## Deliverables`, even when you reorder the sections or reopen a project. Keep those headings and put one item per line, starting with `-`, `*` or `•` followed by a space. Renamed sections, prose and paraphrases can go undetected.
+When several exclusions conflict, choose **Next conflict** to review them without changing the text. Each exclusion counts once and points to its first matching inclusion. The button cycles through the exclusions in draft order. Editing the draft restarts the review at the first match and leaves the intake answers unchanged.
+
+The draft check compares list items under `## Not included` with those under `## Included work` and `## Deliverables`, even when you reorder the sections or reopen a project. Keep those headings and put one item per line, starting with `-`, `*`, `+`, `•` or a number like `1.` or `2)` followed by a space. Quantities like `2 pages` keep their numbers. Renamed sections, prose and paraphrases can go undetected.
 
 Both checks ignore case, extra spaces, leading list markers, blank lines, `None`, `N/A` and whole-item placeholders such as `TBD`. Warnings stay out of project files and scope exports.
 
