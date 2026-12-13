@@ -81,19 +81,20 @@ export function phraseFindings(text: string, line: number, inFence: boolean, {te
 }
 
 export function reviewDraft(draft: string, required: ReadonlyMap<string, number> = new Map(),
-  checks: PhraseChecks = {terms: [], names: []}): Finding[] {
+  checks: PhraseChecks = {terms: [], names: []}, mode: 'all' | 'requested' = 'all'): Finding[] {
   if (!draft.trim() || draft.includes('\0')) throw new Error('Choose a nonblank text draft');
+  const full = mode === 'all';
   const findings: Finding[] = [];
   const firstLines = new Map<number, number>();
-  const mismatch = draftTimingMismatch(draft);
+  const mismatch = full ? draftTimingMismatch(draft) : undefined;
   const emptySections = emptyDraftSections(draft);
   let empty = emptySections.next().value;
   const comments = draftComments(draft);
-  let comment = comments.next().value;
+  let comment = full ? comments.next().value : undefined;
   const duplicates = draftDuplicates(draft);
-  let duplicate = duplicates.next().value;
+  let duplicate = full ? duplicates.next().value : undefined;
   const overlaps = draftOverlaps(draft);
-  let next = overlaps.next().value;
+  let next = full ? overlaps.next().value : undefined;
   const readFence = createFenceReader();
   let opening: {line: number, index: number} | undefined;
   let line = 0;
@@ -103,10 +104,11 @@ export function reviewDraft(draft: string, required: ReadonlyMap<string, number>
     const fence = readFence(text);
     if (fence === 'open') opening = {line, index: findings.length};
     if (fence === 'close') opening = undefined;
+    let requirement: number | undefined;
     if (required.size && !fence) {
       const heading = sectionHeading(text);
       const title = heading?.[1] === '##' ? heading[2]?.trim().toLowerCase() : undefined;
-      const requirement = title ? required.get(title) : undefined;
+      requirement = title ? required.get(title) : undefined;
       if (requirement !== undefined) {
         const firstLine = firstLines.get(requirement);
         if (firstLine === undefined) firstLines.set(requirement, line);
@@ -114,13 +116,14 @@ export function reviewDraft(draft: string, required: ReadonlyMap<string, number>
       }
     }
     if (empty?.number === line) {
-      findings.push({kind: 'empty-section', line});
+      if (full || requirement !== undefined) findings.push({kind: 'empty-section', line});
       empty = emptySections.next().value;
     }
     // Examples and headings are shared too.
     if (checks.terms.length || checks.names.length) {
       findings.push(...phraseFindings(text, line, !!fence, checks));
     }
+    if (!full) continue;
     if (comment?.line === line) {
       let count = 0;
       let unclosed = false;

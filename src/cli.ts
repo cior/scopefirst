@@ -7,7 +7,8 @@ const topicNames: string[] = openIntakeTopics({}).map(([topic]) => topic);
 const help = `scopefirst ui --out scopefirst-ui.html
 scopefirst questions --project FILE [--topic NAME ...] [--format text|json] [--out FILE]
   Topics: ${topicNames.join(', ')}
-scopefirst export --project FILE [--strict] [--avoid-terms FILE] [--avoid-project FILE] [--format md|html] [--out FILE]
+scopefirst export --project FILE [--require-section TITLE ...] [--strict] [--avoid-terms FILE] [--avoid-project FILE] [--format md|html] [--out FILE]
+  --require-section requires exactly one nonempty ## section with that title in the full export.
 scopefirst excerpt (--markdown FILE | --project FILE) (--section TITLE | --section-at LINE TITLE) ... [--strict] [--avoid-terms FILE] [--avoid-project FILE] [--format md|html] [--out FILE]
   --strict blocks output if review finds problems in the selected Markdown.
 scopefirst compare (--before-markdown FILE | --before-project FILE | --before-intake FILE) (--after-markdown FILE | --after-project FILE | --after-intake FILE) [--section TITLE ...] [--format text|json]
@@ -115,17 +116,15 @@ function excerptSections(draft: string, titles: ReadonlyMap<string, number>, atL
 
 type DraftPart = {line: number, text: string};
 
-function strictExportReport(parts: DraftPart[], checks: PhraseChecks, source?: string) {
+function strictExcerptReport(parts: DraftPart[], checks: PhraseChecks, source: string) {
   // An omitted section can open a comment around a selected heading.
-  if (source) {
-    let index = 0;
-    for (const comment of draftComments(source)) {
-      while (parts[index] && parts[index]!.line <= comment.line) index++;
-      const part = parts[index];
-      if (!part) break;
-      if (part.line <= comment.lastLine) {
-        return `Line ${part.line} — Selected section starts inside an HTML comment opened on line ${comment.line}\n`;
-      }
+  let index = 0;
+  for (const comment of draftComments(source)) {
+    while (parts[index] && parts[index]!.line <= comment.line) index++;
+    const part = parts[index];
+    if (!part) break;
+    if (part.line <= comment.lastLine) {
+      return `Line ${part.line} — Selected section starts inside an HTML comment opened on line ${comment.line}\n`;
     }
   }
   // Leave gaps for omitted lines so cross-section findings point into the original draft.
@@ -157,7 +156,7 @@ try {
    questions: ['project', 'topic', 'format', 'out'],
    compare: ['before-markdown', 'before-project', 'before-intake', 'after-markdown', 'after-project', 'after-intake', 'section', 'format'],
    review: ['markdown', 'project', 'require-section', 'avoid-terms', 'avoid-project', 'format'],
-   export: ['project', 'strict', 'avoid-terms', 'avoid-project', 'format', 'out'],
+   export: ['project', 'require-section', 'strict', 'avoid-terms', 'avoid-project', 'format', 'out'],
    excerpt: ['markdown', 'project', 'section', 'section-at', 'strict', 'avoid-terms', 'avoid-project', 'format', 'out'],
    outline: ['preset', 'client', 'agency', 'out'],
    change: ['client', 'agency', 'item', 'impact', 'fee', 'avoid-terms', 'avoid-project'],
@@ -245,7 +244,15 @@ try {
    const source = command === 'excerpt' ? inputDraft() : readDraft(req('project'));
    const parts = command === 'excerpt' ? excerptSections(source, titles, atLines) : [{line: 1, text: source}];
    const checks = readChecks();
-   const match = flags.strict ? strictExportReport(parts, checks, command === 'excerpt' ? source : undefined) : firstTermMatch(parts, checks);
+   let match: string | undefined;
+   if (command === 'export' && (flags.strict || titles.size)) {
+     const findings = reviewDraft(source, titles, checks, flags.strict ? 'all' : 'requested');
+     if (findings.length) match = reviewText(findings);
+   } else if (flags.strict) {
+     match = strictExcerptReport(parts, checks, source);
+   } else {
+     match = firstTermMatch(parts, checks);
+   }
    if (match) {
      process.stderr.write('Export blocked. ' + match);
      process.exitCode = 1;

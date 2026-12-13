@@ -3687,6 +3687,57 @@ test('CLI strict export blocks review findings before writing and leaves ordinar
   assert.equal(run('review', '--project', input, '--strict').status, 2);
 });
 
+test('CLI export blocks missing, repeated or empty required sections before writing', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-export-required-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const input = path.join(temp, 'project.json');
+  const output = path.join(temp, 'scope.html');
+  const project = JSON.parse((await projectFiles(await openUi(t, true)).save()).text);
+  project.fields.revisions = 'Two rounds';
+  project.draft = ['~~~md', '## Revision cap', '~~~', '## Timing', 'Monday', '## TIMING',
+    'Friday', '## Deliverables', '-', '## Optional', 'TBD'].join('\n');
+  fs.writeFileSync(input, JSON.stringify(project));
+  const args = ['export', '--project', input, '--require-section', 'Revision cap',
+    '--require-section', ' timing ', '--require-section', 'Deliverables'];
+  for (const extra of [[], ['--format', 'html', '--out', output]]) {
+    const result = run(...args, ...extra);
+    assert.equal(result.status, 1, result.stderr);
+    assert.equal(result.stdout, '');
+    assert.equal(fs.existsSync(output), false);
+    assert.match(result.stderr, /Line 6 .*--require-section #2.*line 4/);
+    assert.match(result.stderr, /Line 8 .*Empty section/);
+    assert.match(result.stderr, /Missing section for --require-section #1/);
+    assert.doesNotMatch(result.stderr, /Revision|Timing|Friday|Deliverables|placeholder/i);
+  }
+  const strict = run(...args, '--strict');
+  assert.equal(strict.status, 1);
+  assert.equal(strict.stderr, 'Export blocked. ' + run('review', ...args.slice(1)).stdout);
+  assert.equal(run(...args, '--require-section', 'TIMING').status, 2);
+  assert.equal(run('excerpt', '--project', input, '--section', 'Optional', '--require-section', 'Optional').status, 2);
+});
+
+test('CLI export can require one section independently of strict review and still enforce phrase checks', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-export-selective-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const input = path.join(temp, 'project.json');
+  const terms = path.join(temp, 'terms.txt');
+  const project = JSON.parse((await projectFiles(await openUi(t, true)).save()).text);
+  project.draft = '## Optional\n## Work\n- Poster\n## Budget\nTBD';
+  fs.writeFileSync(input, JSON.stringify(project));
+  const args = ['export', '--project', input, '--require-section', ' WORK '];
+  assert.equal(run(...args).stdout, project.draft);
+  assert.equal(run(...args, '--format', 'html').stdout, renderHtml(project.draft));
+  assert.equal(run(...args, '--strict').status, 1);
+  fs.writeFileSync(terms, 'Poster');
+  const blocked = run(...args, '--avoid-terms', terms);
+  assert.equal(blocked.status, 1);
+  assert.equal(blocked.stdout, '');
+  assert.match(blocked.stderr, /Line 3 .*--avoid-terms line 1/);
+  project.draft += '\n~~~';
+  fs.writeFileSync(input, JSON.stringify(project));
+  assert.match(run(...args).stderr, /Line 6 .*Close the code block/);
+});
+
 test('CLI strict excerpt checks across selected sections and keeps original draft line numbers', t => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-strict-excerpt-'));
   t.after(() => fs.rmSync(temp, {recursive: true, force: true}));

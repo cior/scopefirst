@@ -427,7 +427,19 @@ For example, if both selected sections list the same logo, the second command st
 
 A strict excerpt also stops if a selected section starts inside an HTML comment, even when the opening marker is outside the selection. Comments confined to omitted sections leave the excerpt available.
 
-Any finding stops the command with exit code 1. The report goes to standard error, standard output stays empty and `--out` creates no file. You can combine `--strict` with `--avoid-terms` and `--avoid-project`. Run `review --require-section` separately to check for missing or repeated headings. Without `--strict`, exports keep their usual behavior.
+Any finding stops the command with exit code 1. The report goes to standard error, standard output stays empty and `--out` creates no file. You can combine `--strict` with `--avoid-terms` and `--avoid-project`. For full exports, add [`--require-section`](#require-sections-before-exporting-a-saved-scope) to check for missing or repeated headings too.
+
+#### Require sections before exporting a saved scope
+
+To make sure a revision cap and deliverables are present in the edited draft, name both sections when you export.
+
+```sh
+node dist/cli.js export --project scopefirst-project.json --require-section Deliverables --require-section 'Revision cap' --out scope.md
+```
+
+Each title must appear exactly once as a `##` heading with [content beneath it](#find-empty-sections-before-sharing). A revision cap saved only in the intake or shown inside a fenced example won’t count. If a section is missing, repeated or empty, or a code fence is unclosed, the command exits with code 1 before writing Markdown or HTML. The error identifies the flag by position or points to draft lines without quoting your text.
+
+An empty optional section or a placeholder such as `TBD` still passes this check. Add `--strict` for the full review. You can also combine required sections with either phrase check. This option applies to `export` and `review`. Use `--section` to select headings for an excerpt.
 
 ### Check for missing or repeated headings
 
@@ -439,7 +451,7 @@ node dist/cli.js review --markdown scope.md --require-section Deliverables --req
 
 Here, `Missing section for --require-section #2` means the draft lacks `## Revision cap`. A repeated heading points to both the first and the repeated line. A heading with no content beneath it still triggers the usual empty-section warning.
 
-Repeat `--require-section` for each distinct title. It works with `--markdown` and `--project`. Matching ignores case and surrounding spaces and skips fenced examples, `#` titles and `###` subheadings. Without the flag, no headings are required.
+Repeat `--require-section` for each distinct title. The `review` command accepts either `--markdown` or `--project`. Matching ignores case and surrounding spaces and skips fenced examples, `#` titles and `###` subheadings. Without the flag, no headings are required.
 
 Both findings use exit code 1. In JSON, `requirement` is the position of the flag starting at 1. A `duplicate-section` includes `line` and `firstLine`. A `missing-section` has no line number and appears after all line-specific findings. Reports omit the titles.
 
