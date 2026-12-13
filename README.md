@@ -400,6 +400,19 @@ On the first match, the command exits with code 1, leaves standard output empty 
 
 The [matching limits](#catch-an-old-client-name-before-sharing) still apply. Review the result yourself, especially when formatting splits a name. If you omit both `--avoid-terms` and `--avoid-project`, both commands skip this check.
 
+#### Block an export on review findings
+
+Add `--strict` to `export` or `excerpt` to run the [draft review](#review-a-draft-before-sharing) before writing Markdown or HTML.
+
+```sh
+node dist/cli.js export --project scopefirst-project.json --strict --out scope.md
+node dist/cli.js excerpt --markdown scope.md --section Deliverables --section 'Not included' --strict --format html --out handoff.html
+```
+
+For example, if both selected sections list the same logo, the second command stops and points to both lines in `scope.md`. A `TBD` in an unselected **Budget** section leaves the excerpt available. The full export checks the entire saved draft.
+
+Any finding stops the command with exit code 1. The report goes to standard error, standard output stays empty and `--out` creates no file. You can combine `--strict` with `--avoid-terms` and `--avoid-project`. Run `review --require-section` separately to check for missing or repeated headings. Without `--strict`, exports keep their usual behavior.
+
 ### Check for missing or repeated headings
 
 If you delete the whole revision cap section, the empty-section check has no heading to flag. Tell `review` which sections you expect to appear exactly once.

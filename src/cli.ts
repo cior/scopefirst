@@ -7,8 +7,9 @@ const topicNames: string[] = openIntakeTopics({}).map(([topic]) => topic);
 const help = `scopefirst ui --out scopefirst-ui.html
 scopefirst questions --project FILE [--topic NAME ...] [--format text|json] [--out FILE]
   Topics: ${topicNames.join(', ')}
-scopefirst export --project FILE [--avoid-terms FILE] [--avoid-project FILE] [--format md|html] [--out FILE]
-scopefirst excerpt (--markdown FILE | --project FILE) (--section TITLE | --section-at LINE TITLE) ... [--avoid-terms FILE] [--avoid-project FILE] [--format md|html] [--out FILE]
+scopefirst export --project FILE [--strict] [--avoid-terms FILE] [--avoid-project FILE] [--format md|html] [--out FILE]
+scopefirst excerpt (--markdown FILE | --project FILE) (--section TITLE | --section-at LINE TITLE) ... [--strict] [--avoid-terms FILE] [--avoid-project FILE] [--format md|html] [--out FILE]
+  --strict blocks output if review finds problems in the selected Markdown.
 scopefirst compare (--before-markdown FILE | --before-project FILE | --before-intake FILE) (--after-markdown FILE | --after-project FILE | --after-intake FILE) [--section TITLE ...] [--format text|json]
   Example: scopefirst compare --before-intake project.json --after-project project.json
 scopefirst review (--markdown FILE | --project FILE) [--require-section TITLE ...] [--avoid-terms FILE] [--avoid-project FILE] [--format text|json]
@@ -112,7 +113,20 @@ function excerptSections(draft: string, titles: ReadonlyMap<string, number>, atL
   return sections.filter(section => selected.has(section.line));
 }
 
-function firstTermMatch(parts: {line: number, text: string}[], checks: PhraseChecks) {
+type DraftPart = {line: number, text: string};
+
+function strictExportReport(parts: DraftPart[], checks: PhraseChecks) {
+  // Leave gaps for omitted lines so cross-section findings point into the original draft.
+  const lines: string[] = [];
+  for (const {line, text} of parts) {
+    lines.length = line - 1;
+    for (const value of text.split('\n')) lines.push(value);
+  }
+  const findings = reviewDraft(lines.join('\n'), undefined, checks);
+  if (findings.length) return reviewText(findings);
+}
+
+function firstTermMatch(parts: DraftPart[], checks: PhraseChecks) {
   if (!checks.terms.length && !checks.names.length) return;
   for (const {line, text} of parts) {
     const readFence = createFenceReader();
@@ -131,8 +145,8 @@ try {
    questions: ['project', 'topic', 'format', 'out'],
    compare: ['before-markdown', 'before-project', 'before-intake', 'after-markdown', 'after-project', 'after-intake', 'section', 'format'],
    review: ['markdown', 'project', 'require-section', 'avoid-terms', 'avoid-project', 'format'],
-   export: ['project', 'avoid-terms', 'avoid-project', 'format', 'out'],
-   excerpt: ['markdown', 'project', 'section', 'section-at', 'avoid-terms', 'avoid-project', 'format', 'out'],
+   export: ['project', 'strict', 'avoid-terms', 'avoid-project', 'format', 'out'],
+   excerpt: ['markdown', 'project', 'section', 'section-at', 'strict', 'avoid-terms', 'avoid-project', 'format', 'out'],
    outline: ['preset', 'client', 'agency', 'out'],
    change: ['client', 'agency', 'item', 'impact', 'fee', 'avoid-terms', 'avoid-project'],
    checklist: [],
@@ -147,6 +161,10 @@ try {
    const name = arg.slice(2);
    if (!arg.startsWith('--') || !allowed[command]!.includes(name) || Object.hasOwn(flags, name)) {
      throw new Error(`Invalid option: ${arg}`);
+   }
+   if (name === 'strict') {
+     flags.strict = 'true';
+     continue;
    }
    const value = args[++i];
    if (!value || value.startsWith('--')) throw new Error(`Missing value for ${arg}`);
@@ -213,7 +231,8 @@ try {
    if (format !== 'md' && format !== 'html') throw new Error('Use --format md or html');
    if (command === 'excerpt' && !titles.size && !atLines.size) throw new Error('Choose at least one --section TITLE or --section-at LINE TITLE');
    const parts = command === 'excerpt' ? excerptSections(inputDraft(), titles, atLines) : [{line: 1, text: readDraft(req('project'))}];
-   const match = firstTermMatch(parts, readChecks());
+   const checks = readChecks();
+   const match = flags.strict ? strictExportReport(parts, checks) : firstTermMatch(parts, checks);
    if (match) {
      process.stderr.write('Export blocked. ' + match);
      process.exitCode = 1;

@@ -3503,6 +3503,56 @@ test('CLI change checks the complete message before writing any text', t => {
   assert.match(invalid.stderr, /at least one phrase/);
 });
 
+test('CLI strict export blocks review findings before writing and leaves ordinary exports unchanged', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-strict-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const input = path.join(temp, 'project.json');
+  const output = path.join(temp, 'scope.html');
+  const project = JSON.parse((await projectFiles(await openUi(t, true)).save()).text);
+  project.fields.change = 'TBD';
+  project.draft = '## Timing\nTBD\n## Deliverables\n## Notes\n~~~\nExample';
+  fs.writeFileSync(input, JSON.stringify(project));
+  const args = ['export', '--project', input];
+  assert.equal(run(...args).stdout, project.draft);
+  const review = run('review', '--project', input);
+  assert.equal(review.status, 1);
+  for (const extra of [[], ['--format', 'html', '--out', output]]) {
+    const result = run(...args, '--strict', ...extra);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+    assert.equal(result.stderr, 'Export blocked. ' + review.stdout);
+    assert.equal(fs.existsSync(output), false);
+  }
+  project.draft = '## Timing\nFriday';
+  fs.writeFileSync(input, JSON.stringify(project));
+  const clean = run(...args, '--strict', '--format', 'html', '--out', output);
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.equal(fs.readFileSync(output, 'utf8'), renderHtml(project.draft));
+  assert.equal(run(...args, '--strict', '--strict').status, 2);
+  assert.equal(run('review', '--project', input, '--strict').status, 2);
+});
+
+test('CLI strict excerpt checks across selected sections and keeps original draft line numbers', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-strict-excerpt-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const input = path.join(temp, 'scope.md');
+  const terms = path.join(temp, 'terms.txt');
+  const output = path.join(temp, 'selection.md');
+  fs.writeFileSync(input, ['# Plan', '## Deliverables', '- Wordmark', '## Internal', 'TBD',
+    'Old studio', '', '## Not included', '- Wordmark', '## Timing', 'Friday'].join('\r\n'));
+  fs.writeFileSync(terms, 'Old studio\nFriday');
+  const args = ['excerpt', '--strict', '--markdown', input, '--section', 'Deliverables', '--avoid-terms', terms];
+  const clean = run(...args);
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.equal(clean.stdout, '## Deliverables\n- Wordmark');
+  const blocked = run(...args, '--section-at', '10', 'Timing', '--section', 'Not included', '--out', output);
+  assert.equal(blocked.status, 1);
+  assert.equal(blocked.stdout, '');
+  assert.equal(blocked.stderr, 'Export blocked. Line 9 — Excluded item also included on line 3\n' +
+    'Line 11 — Matches --avoid-terms line 2\n');
+  assert.equal(fs.existsSync(output), false);
+});
+
 test('CLI excerpt checks only selected sections and blocks a late match before any output', t => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-checked-excerpt-'));
   t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
