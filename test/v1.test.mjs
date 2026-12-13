@@ -136,6 +136,28 @@ test('timing review skips matching, missing and ambiguous schedules', async () =
   ]) assert.equal(draftTimingMismatch(draft), null, draft);
 });
 
+test('repeated items stay within one heading and skip examples, quantities and placeholders', async () => {
+  const {draftDuplicates} = await import('../dist/core.js');
+  const skipped = ['- None', '* N/A', '+ TBD', '• To be confirmed.', '-', 'Logo'];
+  const lines = ['# 📦', '## Included work', '- Logo', '## Deliverables', '- Logo', '- 2 pages',
+    '- 3 pages', '- Logo design', '## Deliverables', '1) Logo', ...skipped, ...skipped,
+    '~~~', '- Logo', '## Timing', '~~~', '  + **LOGO** ', '### Notes', '- Logo', '- Logo',
+    '## Budget', '- Fee', '- Fee', '## ASSUMPTIONS', '- Ready', '• ready'];
+  for (const separator of ['\n', '\r\n', '\r']) {
+    const draft = lines.join(separator);
+    const pairs = [...draftDuplicates(draft)];
+    assert.deepEqual(pairs.map(({first, repeat}) => [first.number, repeat.number]),
+      [[10, lines.indexOf('  + **LOGO** ') + 1], [lines.length - 1, lines.length]]);
+    for (const {first, repeat} of pairs) {
+      for (const range of [first, repeat]) {
+        assert.equal(draft.slice(range.start, range.end), lines[range.number - 1]);
+      }
+    }
+  }
+  const generated = scope({...sample, included: '• Home page\n2. HOME page'});
+  assert.equal([...draftDuplicates(generated)].length, 1);
+});
+
 test('draft overlap uses the first matching exclusion even when sections move or repeat', async () => {
   const {firstDraftOverlap} = await import('../dist/core.js');
   const lines = ['# 📦', '## Not included', '  • Home\tPAGE  ', '- Logo', '', '## Deliverables',
@@ -548,6 +570,39 @@ for (const standalone of [false, true]) {
     get('replace-project').click();
     assert.equal(get('included').value, '');
     checkUnsaved(ui, '');
+  });
+
+  test(page + ' selects both copies of repeated items and refreshes after edits', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {open, save} = projectFiles(ui);
+    const draft = '# 📦\n## Deliverables\n- Style guide\n1. STYLE  GUIDE\n+ Style **guide**';
+    await open(draft, 'scope.md');
+    get('replace-project').click();
+    const field = get('scope-output');
+    const message = get('duplicate-message');
+    const next = get('next-duplicate');
+    const selected = () => field.value.slice(field.selectionStart, field.selectionEnd);
+    assert.ok(!get('duplicate-review').hidden && !next.hidden);
+    assert.match(message.textContent, /1 of 2.*Line 4 repeats line 3/);
+    get('select-first').click();
+    assert.equal(selected(), '- Style guide');
+    next.click();
+    assert.match(message.textContent, /2 of 2.*Line 5 repeats line 3/);
+    get('select-repeat').click();
+    assert.equal(window.document.activeElement, field);
+    assert.equal(selected(), '+ Style **guide**');
+    next.click();
+    get('select-repeat').click();
+    assert.equal(selected(), '1. STYLE  GUIDE');
+    assert.equal((await save('download')).text, draft);
+    assert.doesNotMatch((await save()).text + (await save('download-html')).text, /repeats line/);
+    fill('scope-output', draft.replace('- Style guide', '- Logo'));
+    assert.ok(next.hidden);
+    assert.match(message.textContent, /^Line 5 repeats line 4/);
+    fill('scope-output', field.value.replace('1. STYLE  GUIDE', '1. Cover'));
+    assert.ok(get('duplicate-review').hidden);
+    assert.equal(message.textContent, '');
   });
 
   test(page + ' selects empty headings in turn and clears the warning after edits', async t => {
@@ -3300,6 +3355,29 @@ test('CLI export rejects unusable projects without writing output or echoing pro
   }
   assert.match(run('export').stderr, /--project is required/);
   assert.match(run('export', '--project', input, '--format', 'pdf').stderr, /md or html/);
+});
+
+test('CLI review reports every repeat against its first line alongside exclusions without quoting items', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-repeats-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const file = path.join(temp, 'scope.md');
+  const draft = ['## Included work', '- Private layout', '## Not included', '- Private layout',
+    '+ PRIVATE\tlayout', '2) Private **layout**'].join('\r\n');
+  fs.writeFileSync(file, draft);
+  const args = ['review', '--markdown', file];
+  const result = run(...args, '--format', 'json');
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).findings, [
+    {kind: 'overlap', line: 4, includedLine: 2},
+    {kind: 'duplicate-item', line: 5, firstLine: 4},
+    {kind: 'overlap', line: 5, includedLine: 2},
+    {kind: 'duplicate-item', line: 6, firstLine: 4},
+  ]);
+  const report = run(...args);
+  assert.equal(report.status, 1, report.stderr);
+  assert.match(report.stdout, /Line 6 — Repeated list item, first seen on line 4/);
+  assert.doesNotMatch(report.stdout + report.stderr + result.stdout + result.stderr, /private|layout/i);
+  assert.equal(fs.readFileSync(file, 'utf8'), draft);
 });
 
 test('CLI review lists each conflicting exclusion and counts placeholders without printing draft text', t => {

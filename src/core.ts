@@ -232,6 +232,7 @@ export function* emptyDraftSections(draft: string) {
 export function* draftLines(draft: string) {
   const readFence = createFenceReader();
   let section = '';
+  let sectionLine = 0;
   let number = 0;
   for (const match of draft.matchAll(/([^\r\n]*)(?:\r\n?|\n|$)/g)) {
     number++;
@@ -239,10 +240,11 @@ export function* draftLines(draft: string) {
     if (readFence(line)) continue;
     const heading = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/.exec(line);
     if (heading) {
+      sectionLine = number;
       section = heading[1] === '##' ? (heading[2] ?? '').trim().toLowerCase() : '';
       continue;
     }
-    if (line.trim()) yield {section, line, number, start: match.index};
+    if (line.trim()) yield {section, sectionLine, line, number, start: match.index};
   }
 }
 
@@ -273,6 +275,29 @@ export function draftTimingMismatch(draft: string) {
   const key = (text: string) => text.toLowerCase().replace(/\s+/g, ' ');
   if (!launch || !timing || key(launch.value) === key(timing.value)) return null;
   return {launch, timing};
+}
+
+export function* draftDuplicates(draft: string) {
+  if (!draft.includes('##')) return;
+  const lists = new Set(['included work', 'deliverables', 'not included', 'assumptions']);
+  const seen = new Map<string, {number: number, start: number, end: number}>();
+  let heading = 0;
+  for (const {section, sectionLine, line, number, start} of draftLines(draft)) {
+    // A second heading with the same title still starts a separate list.
+    if (heading !== sectionLine) {
+      seen.clear();
+      heading = sectionLine;
+    }
+    if (!lists.has(section)) continue;
+    const label = overlapItem(line, true);
+    if (!label) continue;
+    const key = overlapKey(formatInline(label, 'text').trim().replace(/\s+/g, ' '));
+    if (!key) continue;
+    const repeat = {number, start, end: start + line.length};
+    const first = seen.get(key);
+    if (first) yield {first, repeat};
+    else seen.set(key, repeat);
+  }
 }
 
 export function* draftOverlaps(draft: string) {

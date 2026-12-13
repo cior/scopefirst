@@ -1,4 +1,4 @@
-import {type AvoidTerm, matchingTermLines, createFenceReader, draftOverlaps, draftPlaceholders, draftTimingMismatch, emptyDraftSections, inline, sectionHeading} from './core.js';
+import {type AvoidTerm, matchingTermLines, createFenceReader, draftOverlaps, draftDuplicates, draftPlaceholders, draftTimingMismatch, emptyDraftSections, inline, sectionHeading} from './core.js';
 export {parseAvoidTerms} from './core.js';
 
 const presets = {
@@ -44,6 +44,7 @@ type Finding =
   | {kind: 'avoided-term', line: number, termLines: number[]}
   | {kind: 'missing-section', requirement: number}
   | {kind: 'duplicate-section', requirement: number, line: number, firstLine: number}
+  | {kind: 'duplicate-item', line: number, firstLine: number}
   | {kind: 'empty-section', line: number}
   | {kind: 'unclosed-fence', line: number}
   | {kind: 'placeholder', line: number, count: number}
@@ -59,6 +60,8 @@ export function reviewDraft(draft: string, required: ReadonlyMap<string, number>
   const mismatch = draftTimingMismatch(draft);
   const emptySections = emptyDraftSections(draft);
   let empty = emptySections.next().value;
+  const duplicates = draftDuplicates(draft);
+  let duplicate = duplicates.next().value;
   const overlaps = draftOverlaps(draft);
   let next = overlaps.next().value;
   const readFence = createFenceReader();
@@ -98,6 +101,10 @@ export function reviewDraft(draft: string, required: ReadonlyMap<string, number>
     if (mismatch?.timing.number === line) {
       findings.push({kind: 'timing', line, launchLine: mismatch.launch.number});
     }
+    if (duplicate?.repeat.number === line) {
+      findings.push({kind: 'duplicate-item', line, firstLine: duplicate.first.number});
+      duplicate = duplicates.next().value;
+    }
     if (next && next.excluded.number === line) {
       findings.push({kind: 'overlap', line, includedLine: next.source.number});
       next = overlaps.next().value;
@@ -112,7 +119,7 @@ export function reviewDraft(draft: string, required: ReadonlyMap<string, number>
 
 export function reviewText(findings: Finding[], termCount = 0): string {
   if (!findings.length && termCount) return `Checked ${termCount} listed ${termCount === 1 ? 'term' : 'terms'}. No matches or other review findings.\n`;
-  if (!findings.length) return 'No matching placeholders, preset prompts, empty sections, timing differences, overlapping items or unclosed code blocks found.\n';
+  if (!findings.length) return 'No matching placeholders, preset prompts, empty sections, timing differences, repeated items, overlapping items or unclosed code blocks found.\n';
   return findings.map(finding => {
     if (finding.kind === 'missing-section') return `Missing section for --require-section #${finding.requirement}`;
     const prefix = 'Line ' + finding.line + ' — ';
@@ -120,6 +127,7 @@ export function reviewText(findings: Finding[], termCount = 0): string {
       case 'avoided-term': return prefix + 'Matches --avoid-terms ' +
         (finding.termLines.length === 1 ? 'line ' : 'lines ') + finding.termLines.join(', ');
       case 'duplicate-section': return prefix + `Repeated heading for --require-section #${finding.requirement}, first seen on line ${finding.firstLine}`;
+      case 'duplicate-item': return prefix + 'Repeated list item, first seen on line ' + finding.firstLine;
       case 'empty-section': return prefix + 'Empty section. Add content or remove the heading';
       case 'unclosed-fence': return prefix + 'Close the code block that starts here';
       case 'placeholder': return prefix + (finding.count === 1 ? '1 possible placeholder' : finding.count + ' possible placeholders');

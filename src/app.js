@@ -77,37 +77,43 @@
   function updateDraftReview() {
     clearExcerpt();
     clearMove();
-    updateDraftOverlap();
+    overlapReview.update();
+    duplicateReview.update();
     updateTiming();
     updateMatchCounts();
     updateRequired();
     updatePhrases();
   }
-  let currentOverlap;
-  const nextOverlap = get('next-overlap');
-  function updateDraftOverlap(index = 0) {
-    // Keep only the selected pair of ranges, even for long lists of exclusions.
-    let count = 0;
-    currentOverlap = undefined;
-    for (const pair of Scopebox.draftOverlaps(scopeOutput.value)) {
-      if (count === index) currentOverlap = pair;
-      count++;
+  function pairReview(panel, next, message, find, describe) {
+    let current;
+    function update(index = 0) {
+      // Keep only the selected pair of ranges, even for long lists.
+      let count = 0;
+      current = undefined;
+      for (const pair of find(scopeOutput.value)) {
+        if (count === index) current = pair;
+        count++;
+      }
+      next.hidden = count < 2;
+      next.onclick = count < 2 ? null : () => update((index + 1) % count);
+      panel.hidden = !current;
+      const text = current ? describe(current, index + 1, count) : '';
+      if (message.textContent !== text) message.textContent = text;
     }
-    const match = currentOverlap;
-    nextOverlap.hidden = count < 2;
-    nextOverlap.onclick = count < 2 ? null : () => updateDraftOverlap((index + 1) % count);
-    get('draft-overlap').hidden = !match;
-    const message = get('draft-overlap-message');
-    if (!match) {
-      message.textContent = '';
-      return;
-    }
-    const label = match.label.length > 120 ? match.label.slice(0, 120) + '…' : match.label;
-    const section = match.source.section === 'deliverables' ? 'Deliverables' : 'Included work';
-    const position = count > 1 ? `Conflict ${index + 1} of ${count}. ` : '';
-    const text = `${position}“${label}” appears under “${section}” on line ${match.source.number} and “Not included” on line ${match.excluded.number}.`;
-    if (message.textContent !== text) message.textContent = text;
+    return {update, selected: () => current};
   }
+  const overlapReview = pairReview(get('draft-overlap'), get('next-overlap'), get('draft-overlap-message'),
+    Scopebox.draftOverlaps, (match, index, count) => {
+      const label = match.label.length > 120 ? match.label.slice(0, 120) + '…' : match.label;
+      const section = match.source.section === 'deliverables' ? 'Deliverables' : 'Included work';
+      const position = count > 1 ? `Conflict ${index} of ${count}. ` : '';
+      return `${position}“${label}” appears under “${section}” on line ${match.source.number} and “Not included” on line ${match.excluded.number}.`;
+    });
+  const duplicateReview = pairReview(get('duplicate-review'), get('next-duplicate'), get('duplicate-message'),
+    Scopebox.draftDuplicates, ({first, repeat}, index, count) => {
+      const position = count > 1 ? `Repeat ${index} of ${count}. ` : '';
+      return `${position}Line ${repeat.number} repeats line ${first.number}. Check whether you need both.`;
+    });
   function updateTiming() {
     const mismatch = Scopebox.draftTimingMismatch(scopeOutput.value);
     get('timing-review').hidden = !mismatch;
@@ -125,8 +131,10 @@
       scopeOutput.setSelectionRange(range.start, range.end);
     });
   }
-  bindSelection('source', () => currentOverlap);
-  bindSelection('excluded', () => currentOverlap, 'exclusion');
+  bindSelection('source', overlapReview.selected);
+  bindSelection('excluded', overlapReview.selected, 'exclusion');
+  bindSelection('first', duplicateReview.selected);
+  bindSelection('repeat', duplicateReview.selected);
   bindSelection('launch', Scopebox.draftTimingMismatch);
   bindSelection('timing', Scopebox.draftTimingMismatch);
   const presetPattern = new RegExp(Scopebox.presetPattern, 'g');
@@ -214,7 +222,7 @@
     updateDraftReview();
     const draftOnly = draft !== null && !fields.some(id => form.contains(get(id)) && get(id).value);
     get('draft-only').hidden = !draftOnly;
-    scopeOutput.setAttribute('aria-describedby', 'draft-overlap-message timing-message empty-section-count placeholder-count preset-count' + (draftOnly ? ' draft-only' : ''));
+    scopeOutput.setAttribute('aria-describedby', 'draft-overlap-message duplicate-message timing-message empty-section-count placeholder-count preset-count' + (draftOnly ? ' draft-only' : ''));
     get('results').hidden = draft === null;
     resetComparison();
     clearSaved();

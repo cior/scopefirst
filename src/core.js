@@ -249,6 +249,7 @@ function* emptyDraftSections(draft) {
 function* draftLines(draft) {
     const readFence = createFenceReader();
     let section = '';
+    let sectionLine = 0;
     let number = 0;
     for (const match of draft.matchAll(/([^\r\n]*)(?:\r\n?|\n|$)/g)) {
         number++;
@@ -257,11 +258,12 @@ function* draftLines(draft) {
             continue;
         const heading = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/.exec(line);
         if (heading) {
+            sectionLine = number;
             section = heading[1] === '##' ? (heading[2] ?? '').trim().toLowerCase() : '';
             continue;
         }
         if (line.trim())
-            yield { section, line, number, start: match.index };
+            yield { section, sectionLine, line, number, start: match.index };
     }
 }
 function draftTimingMismatch(draft) {
@@ -301,6 +303,34 @@ function draftTimingMismatch(draft) {
     if (!launch || !timing || key(launch.value) === key(timing.value))
         return null;
     return { launch, timing };
+}
+function* draftDuplicates(draft) {
+    if (!draft.includes('##'))
+        return;
+    const lists = new Set(['included work', 'deliverables', 'not included', 'assumptions']);
+    const seen = new Map();
+    let heading = 0;
+    for (const { section, sectionLine, line, number, start } of draftLines(draft)) {
+        // A second heading with the same title still starts a separate list.
+        if (heading !== sectionLine) {
+            seen.clear();
+            heading = sectionLine;
+        }
+        if (!lists.has(section))
+            continue;
+        const label = overlapItem(line, true);
+        if (!label)
+            continue;
+        const key = overlapKey(formatInline(label, 'text').trim().replace(/\s+/g, ' '));
+        if (!key)
+            continue;
+        const repeat = { number, start, end: start + line.length };
+        const first = seen.get(key);
+        if (first)
+            yield { first, repeat };
+        else
+            seen.set(key, repeat);
+    }
 }
 function* draftOverlaps(draft) {
     if (!/^ {0,3}##[ \t]+not included[ \t]*$/im.test(draft))
@@ -503,5 +533,5 @@ ${blocks.join('\n')}
 }
 const checklist = ['Confirm the project goal and intended audience.', 'List deliverables and explicit exclusions.', 'Identify stakeholders and existing assets.', 'Agree a launch window and any revision cap.', 'Record assumptions, pricing, and how change requests are handled.', 'Review the editable outline together before work begins.'];
 
-globalThis.Scopebox = Object.freeze({termKey, parseAvoidTerms, matchingTermLines, createFenceReader, sectionHeading, draftSections, sectionChanges, emptyDraftSections, scope, changeMessage, renderHtml, intakeQuestions, firstScopeOverlap, firstDraftOverlap, draftOverlaps, draftTimingMismatch, draftPlaceholders, projectSpec, parseProject, presetPattern: /\[Describe the website audience and purpose\]|\\\[Describe the website audience and purpose\\\]|\[List pages and included design work\]|\\\[List pages and included design work\\\]|\[List pages and handoff materials\]|\\\[List pages and handoff materials\\\]|\[Describe the users and problem\]|\\\[Describe the users and problem\\\]|\[List agreed workflows and integrations\]|\\\[List agreed workflows and integrations\\\]|\[List features and handoff materials\]|\\\[List features and handoff materials\\\]|\[Describe the ongoing support objective\]|\\\[Describe the ongoing support objective\\\]|\[List recurring services and service window\]|\\\[List recurring services and service window\\\]|\[List recurring outputs and reporting cadence\]|\\\[List recurring outputs and reporting cadence\\\]|\[Describe the audit objective and boundaries\]|\\\[Describe the audit objective and boundaries\\\]|\[List the systems and review activities\]|\\\[List the systems and review activities\\\]|\[List findings and review materials\]|\\\[List findings and review materials\\\]|\[List exclusions\]|\\\[List exclusions\\\]|\[List assumptions\]|\\\[List assumptions\\\]|\[Agree revision cap\]|\\\[Agree revision cap\\\]/});
+globalThis.Scopebox = Object.freeze({termKey, parseAvoidTerms, matchingTermLines, createFenceReader, sectionHeading, draftSections, sectionChanges, emptyDraftSections, scope, changeMessage, renderHtml, intakeQuestions, firstScopeOverlap, firstDraftOverlap, draftOverlaps, draftDuplicates, draftTimingMismatch, draftPlaceholders, projectSpec, parseProject, presetPattern: /\[Describe the website audience and purpose\]|\\\[Describe the website audience and purpose\\\]|\[List pages and included design work\]|\\\[List pages and included design work\\\]|\[List pages and handoff materials\]|\\\[List pages and handoff materials\\\]|\[Describe the users and problem\]|\\\[Describe the users and problem\\\]|\[List agreed workflows and integrations\]|\\\[List agreed workflows and integrations\\\]|\[List features and handoff materials\]|\\\[List features and handoff materials\\\]|\[Describe the ongoing support objective\]|\\\[Describe the ongoing support objective\\\]|\[List recurring services and service window\]|\\\[List recurring services and service window\\\]|\[List recurring outputs and reporting cadence\]|\\\[List recurring outputs and reporting cadence\\\]|\[Describe the audit objective and boundaries\]|\\\[Describe the audit objective and boundaries\\\]|\[List the systems and review activities\]|\\\[List the systems and review activities\\\]|\[List findings and review materials\]|\\\[List findings and review materials\\\]|\[List exclusions\]|\\\[List exclusions\\\]|\[List assumptions\]|\\\[List assumptions\\\]|\[Agree revision cap\]|\\\[Agree revision cap\\\]/});
 })();

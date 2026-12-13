@@ -245,6 +245,14 @@ The draft check compares list items under `## Not included` with those under `##
 
 Both checks ignore case, extra spaces, leading list markers, blank lines, `None`, `N/A` and whole-item placeholders such as `TBD`. Warnings stay out of project files and scope exports.
 
+## Find repeated list items
+
+If a draft lists both `- Style guide` and `1. **Style** guide` under **Deliverables**, the editor shows their line numbers. Choose **Select first item** or **Select repeat** to check either line. **Next repeat** cycles through additional matches. You can edit or export the draft with both copies intact.
+
+The editor and CLI check **Included work**, **Deliverables**, **Not included** and **Assumptions** separately. Each heading starts a fresh list, even if it has the same title. A deliverable can also appear once under **Included work** without a repeat warning.
+
+Use one item per line with the list markers above. The check ignores case, extra spaces, bold formatting, fenced examples and whole-item placeholders like `TBD`. It treats indented bullets as part of the same list and skips subsections. A repeat can be intentional, so review both lines before removing one.
+
 ## Follow up on missing details
 
 Open **Client questions** before creating a scope. The list updates as you type, even with no names or project title. Enter a budget and the budget question disappears. Leave the revision cap blank and the list asks how many rounds to include. **Copy questions** copies just the numbered questions. Your answers, names and change notes stay out of the list and the questions stay out of scope exports.
@@ -318,7 +326,7 @@ For example, if line 8 includes a logo and line 14 excludes the same item, the r
 
 Use one UTF-8 file up to 2 MiB with a nonblank draft. Line numbers start at 1 in the draft. The default output is text. JSON returns a `findings` array with a `kind` and, for findings tied to draft text, a `line`. A `timing` finding gives the Timing line in `line` and the target launch window line in `launchLine`. A `placeholder` adds `count`, an `overlap` adds `includedLine` and a `preset` marks an unchanged prompt. An `unclosed-fence` points to the opening line of an unfinished code block.
 
-An `empty-section` finding points to the heading line and omits the heading text.
+An `empty-section` finding points to the heading line and omits the heading text. Each [repeated list item](#find-repeated-list-items) adds a `duplicate-item` finding with the repeated line in `line` and the original in `firstLine`. The report omits the item text.
 
 The command exits with `0` for no matches, `1` for findings and `2` for an input or command error. Review the wording yourself even after a clean result. The same heading and bullet rules as the offline page apply, so paraphrases, renamed sections and partially rewritten prompts can slip through.
 
