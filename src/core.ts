@@ -134,6 +134,18 @@ export function* draftComments(draft: string) {
   if (opening) yield {...opening, end: opening.index + 4, lastLine: line, closed: false};
 }
 
+// An omitted section can open a comment around a selected heading.
+// Both the picker and CLI pass selected sections in draft order.
+export function sectionInsideComment(draft: string, sections: readonly {line: number}[]) {
+  let index = 0;
+  for (const comment of draftComments(draft)) {
+    while (sections[index] && sections[index]!.line <= comment.line) index++;
+    const section = sections[index];
+    if (!section) break;
+    if (section.line <= comment.lastLine) return {line: section.line, opening: comment.line};
+  }
+}
+
 export function firstDraftOverlap(draft: string) {
   return draftOverlaps(draft).next().value ?? null;
 }

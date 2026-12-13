@@ -145,6 +145,20 @@ function* draftComments(draft) {
     if (opening)
         yield { ...opening, end: opening.index + 4, lastLine: line, closed: false };
 }
+// An omitted section can open a comment around a selected heading.
+// Both the picker and CLI pass selected sections in draft order.
+function sectionInsideComment(draft, sections) {
+    let index = 0;
+    for (const comment of draftComments(draft)) {
+        while (sections[index] && sections[index].line <= comment.line)
+            index++;
+        const section = sections[index];
+        if (!section)
+            break;
+        if (section.line <= comment.lastLine)
+            return { line: section.line, opening: comment.line };
+    }
+}
 function firstDraftOverlap(draft) {
     return draftOverlaps(draft).next().value ?? null;
 }
@@ -562,5 +576,5 @@ ${blocks.join('\n')}
 }
 const checklist = ['Confirm the project goal and intended audience.', 'List deliverables and explicit exclusions.', 'Identify stakeholders and existing assets.', 'Agree a launch window and any revision cap.', 'Record assumptions, pricing, and how change requests are handled.', 'Review the editable outline together before work begins.'];
 
-globalThis.Scopebox = Object.freeze({termKey, parseAvoidTerms, matchingTermLines, createFenceReader, sectionHeading, draftSections, sectionChanges, emptyDraftSections, scope, changeMessage, renderHtml, intakeQuestions, firstScopeOverlap, firstDraftOverlap, draftOverlaps, draftDuplicates, draftTimingMismatch, draftPlaceholders, draftComments, projectSpec, parseProject, presetPattern: /\[Describe the website audience and purpose\]|\\\[Describe the website audience and purpose\\\]|\[List pages and included design work\]|\\\[List pages and included design work\\\]|\[List pages and handoff materials\]|\\\[List pages and handoff materials\\\]|\[Describe the users and problem\]|\\\[Describe the users and problem\\\]|\[List agreed workflows and integrations\]|\\\[List agreed workflows and integrations\\\]|\[List features and handoff materials\]|\\\[List features and handoff materials\\\]|\[Describe the ongoing support objective\]|\\\[Describe the ongoing support objective\\\]|\[List recurring services and service window\]|\\\[List recurring services and service window\\\]|\[List recurring outputs and reporting cadence\]|\\\[List recurring outputs and reporting cadence\\\]|\[Describe the audit objective and boundaries\]|\\\[Describe the audit objective and boundaries\\\]|\[List the systems and review activities\]|\\\[List the systems and review activities\\\]|\[List findings and review materials\]|\\\[List findings and review materials\\\]|\[List exclusions\]|\\\[List exclusions\\\]|\[List assumptions\]|\\\[List assumptions\\\]|\[Agree revision cap\]|\\\[Agree revision cap\\\]/});
+globalThis.Scopebox = Object.freeze({termKey, parseAvoidTerms, matchingTermLines, createFenceReader, sectionHeading, draftSections, sectionChanges, emptyDraftSections, scope, changeMessage, renderHtml, intakeQuestions, firstScopeOverlap, firstDraftOverlap, draftOverlaps, draftDuplicates, draftTimingMismatch, draftPlaceholders, draftComments, sectionInsideComment, projectSpec, parseProject, presetPattern: /\[Describe the website audience and purpose\]|\\\[Describe the website audience and purpose\\\]|\[List pages and included design work\]|\\\[List pages and included design work\\\]|\[List pages and handoff materials\]|\\\[List pages and handoff materials\\\]|\[Describe the users and problem\]|\\\[Describe the users and problem\\\]|\[List agreed workflows and integrations\]|\\\[List agreed workflows and integrations\\\]|\[List features and handoff materials\]|\\\[List features and handoff materials\\\]|\[Describe the ongoing support objective\]|\\\[Describe the ongoing support objective\\\]|\[List recurring services and service window\]|\\\[List recurring services and service window\\\]|\[List recurring outputs and reporting cadence\]|\\\[List recurring outputs and reporting cadence\\\]|\[Describe the audit objective and boundaries\]|\\\[Describe the audit objective and boundaries\\\]|\[List the systems and review activities\]|\\\[List the systems and review activities\\\]|\[List findings and review materials\]|\\\[List findings and review materials\\\]|\[List exclusions\]|\\\[List exclusions\\\]|\[List assumptions\]|\\\[List assumptions\\\]|\[Agree revision cap\]|\\\[Agree revision cap\\\]/});
 })();

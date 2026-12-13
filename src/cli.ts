@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
-import {scope, changeMessage, checklist, openIntakeTopics, parseProject, projectSpec, draftSections, draftComments, sectionChanges, renderHtml, createFenceReader} from './core.js';
+import {scope, changeMessage, checklist, openIntakeTopics, parseProject, projectSpec, draftSections, sectionInsideComment, sectionChanges, renderHtml, createFenceReader} from './core.js';
 import {type PhraseChecks, type Requirement, outlinePrompts, parseAvoidTerms, phraseFindings, projectNames, reviewDraft, reviewText} from './review.js';
 import {buildUi} from './ui.js';
 const topicNames: string[] = openIntakeTopics({}).map(([topic]) => topic);
@@ -120,15 +120,9 @@ function excerptSections(draft: string, titles: ReadonlyMap<string, number>, atL
 type DraftPart = {line: number, text: string};
 
 function strictExcerptReport(parts: DraftPart[], checks: PhraseChecks, source: string) {
-  // An omitted section can open a comment around a selected heading.
-  let index = 0;
-  for (const comment of draftComments(source)) {
-    while (parts[index] && parts[index]!.line <= comment.line) index++;
-    const part = parts[index];
-    if (!part) break;
-    if (part.line <= comment.lastLine) {
-      return `Line ${part.line} — Selected section starts inside an HTML comment opened on line ${comment.line}\n`;
-    }
+  const inside = sectionInsideComment(source, parts);
+  if (inside) {
+    return `Line ${inside.line} — Selected section starts inside an HTML comment opened on line ${inside.opening}\n`;
   }
   // Leave gaps for omitted lines so cross-section findings point into the original draft.
   const lines: string[] = [];

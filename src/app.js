@@ -76,6 +76,7 @@
   const scopeOutput = get('scope-output');
   function updateDraftReview() {
     clearExcerpt();
+    clearCommentBlock();
     clearMove();
     overlapReview.update();
     duplicateReview.update();
@@ -394,7 +395,40 @@
       return error.message;
     }
   }
+  const blockComments = get('block-comments');
+  const commentBlocked = get('comment-blocked');
+  const excerptComment = get('excerpt-comment');
+  let selectedInsideComment;
+  function commentWarning(field) {
+    if (field === preview && selectedInsideComment) {
+      const {line, opening} = selectedInsideComment;
+      return `The section on draft line ${line} starts inside an HTML comment opened on line ${opening}.`;
+    }
+    const comment = Scopebox.draftComments(field.value).next().value;
+    if (!comment) return '';
+    const source = field === preview ? 'selection' : 'draft';
+    return `Check the HTML comment on ${source} line ${comment.line}.`;
+  }
+  function clearCommentBlock() {
+    commentBlocked.hidden = true;
+    commentBlocked.textContent = '';
+    excerptComment.textContent = commentWarning(preview);
+    excerptComment.hidden = !excerptComment.textContent;
+  }
+  blockComments.addEventListener('change', clearCommentBlock);
   function canShare(field) {
+    if (blockComments.checked && field !== changeOutput) {
+      const issue = commentWarning(field);
+      if (issue) {
+        const selection = field === preview;
+        get(selection ? 'excerpt-status' : 'action-status').textContent = '';
+        const notice = selection ? excerptComment : commentBlocked;
+        notice.textContent = 'Sharing blocked. ' + issue;
+        notice.hidden = false;
+        notice.focus();
+        return false;
+      }
+    }
     if (field === scopeOutput && blockRequired.checked && !updateRequired()) {
       get('action-status').textContent = '';
       get('required-review').open = true;
@@ -536,6 +570,7 @@
   const requiredBlocked = get('required-blocked');
   function resetReviewLists() {
     cancelPhraseImport();
+    blockComments.checked = false;
     requiredTitles.value = '';
     blockRequired.checked = false;
     get('required-review').open = false;
@@ -1196,6 +1231,7 @@
     get('excerpt-count').textContent = '';
     get('excerpt-result').hidden = true;
     preview.value = '';
+    selectedInsideComment = undefined;
     excerptStatus.textContent = '';
   }
   excerpt.addEventListener('toggle', () => {
@@ -1215,6 +1251,8 @@
     function updatePreview() {
       const selected = sections.filter(section => section.box.checked);
       preview.value = selected.map(section => section.text).join('\n\n');
+      selectedInsideComment = selected.length ? Scopebox.sectionInsideComment(scopeOutput.value, selected) : undefined;
+      clearCommentBlock();
       count.textContent = selected.length + ' of ' + sections.length + ' selected';
       get('excerpt-result').hidden = !selected.length;
       excerptStatus.textContent = '';

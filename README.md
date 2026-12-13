@@ -55,7 +55,11 @@ The check looks for whole words and phrases in the current draft, ignoring case.
 
 A note like `<!-- ask the team about pricing -->` can disappear in a Markdown preview. The Markdown file still contains it, and Scopefirst’s HTML export displays it as text.
 
-Choose **Select next comment** to highlight the whole note, even across lines. If the closing `-->` is missing, the editor selects just the opening `<!--`. The count updates as you edit. Review and remove private notes yourself before sharing. The offline warning leaves exports unchanged.
+Choose **Select next comment** to highlight the whole note, even across lines. If the closing `-->` is missing, the editor selects just the opening `<!--`. The count updates as you edit. Review and remove private notes yourself before sharing. By default, the warning leaves exports unchanged.
+
+**Share selected sections** also checks the original draft. For example, if `<!--` appears above `## Estimates` and `-->` appears in the next section, selecting only **Estimates** can expose the note without either marker. The warning points to the heading and the opening marker in the draft.
+
+Turn on **Block sharing the scope or selection if it contains HTML comments** to stop the copy, Markdown and HTML buttons for affected text. You can still share sections outside the comment. The setting resets when you change the client, studio or project name, replace the project or reload the page. Manual copying, previous drafts, messages, summaries and project saves bypass the check. Saved projects keep the original notes.
 
 The editor and CLI look for literal comment markers outside top-level fenced code examples. Inline examples can trigger a warning. The check can miss notes written in other formats.
 

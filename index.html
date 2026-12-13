@@ -123,6 +123,8 @@
   <button type="button" id="next-comment" class="secondary" aria-describedby="comment-count comment-hint">Select next comment</button>
   <span id="comment-hint">Exports keep these notes. Remove internal comments before sharing.</span>
 </div>
+<label class="phrase-option"><input type="checkbox" id="block-comments" autocomplete="off">Block sharing the scope or selection if it contains HTML comments</label>
+<p id="comment-blocked" role="status" tabindex="-1" hidden></p>
 <div id="placeholder-review" hidden>
   <span id="placeholder-count" role="status"></span>
   <button type="button" id="next-placeholder" class="secondary" aria-describedby="placeholder-count">Select next placeholder</button>
@@ -188,7 +190,8 @@
   <div id="excerpt-options" role="group" aria-label="Sections to include" aria-describedby="excerpt-hint"></div>
   <p id="excerpt-count" role="status"></p>
   <div id="excerpt-result" hidden>
-    <label>Selected Markdown<textarea class="output" id="excerpt-output" readonly></textarea></label>
+    <label>Selected Markdown<textarea class="output" id="excerpt-output" readonly aria-describedby="excerpt-comment"></textarea></label>
+    <p id="excerpt-comment" role="status" tabindex="-1" hidden></p>
     <button type="button" class="secondary" id="copy-excerpt">Copy selection</button>
     <button type="button" class="secondary" id="excerpt-md">Save selection as Markdown</button>
     <button type="button" class="secondary" id="excerpt-html">Save selection as HTML</button>

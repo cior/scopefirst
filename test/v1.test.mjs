@@ -2621,6 +2621,83 @@ for (const standalone of [false, true]) {
     assert.equal(get('comment-count').textContent, '');
   });
 
+  test(page + ' warns when a selection omits both comment markers and can block all three share actions', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, window} = ui;
+    const {open, downloads, save} = projectFiles(ui);
+    const copied = [];
+    Object.defineProperty(window.navigator, 'clipboard', {value: {writeText: async text => copied.push(text)}});
+    const example = '## Example\n~~~html\n<!-- sample -->\n~~~';
+    const draft = ['## Work', 'Logo', '## Notes', '<!--', '## Estimate', 'Internal amount', '## End', '-->', example].join('\n');
+    await open(draft, 'scope.md');
+    get('replace-project').click();
+    const [work, notes, estimate, , code] = await showSections(get);
+    work.click();
+    estimate.click();
+    const warning = get('excerpt-comment');
+    assert.ok(!warning.hidden);
+    assert.match(warning.textContent, /draft line 5 .*opened on line 4/);
+    assert.doesNotMatch(warning.textContent, /Internal|amount|Estimate/);
+    assert.equal((await save('excerpt-md')).text, '## Work\nLogo\n\n## Estimate\nInternal amount');
+    get('block-comments').click();
+    for (const id of ['copy-excerpt', 'excerpt-md', 'excerpt-html']) {
+      get(id).click();
+      assert.equal(window.document.activeElement, warning);
+      assert.match(warning.textContent, /^Sharing blocked.*draft line 5/);
+      assert.equal(get('excerpt-status').textContent, '');
+    }
+    estimate.click();
+    notes.click();
+    assert.match(warning.textContent, /^Check .*selection line 5/);
+    get('copy-excerpt').click();
+    assert.match(warning.textContent, /^Sharing blocked/);
+    assert.deepEqual(copied, []);
+    assert.equal(downloads.length, 1);
+    notes.click();
+    code.click();
+    assert.ok(warning.hidden);
+    const clean = '## Work\nLogo\n\n' + example;
+    get('copy-excerpt').click();
+    assert.deepEqual(copied, [clean]);
+    assert.equal((await save('excerpt-html')).text, renderHtml(clean));
+  });
+
+  test(page + ' can block draft comments without changing project saves or blocking fenced examples', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill, window} = ui;
+    const {open, downloads, save} = projectFiles(ui);
+    const copied = [];
+    Object.defineProperty(window.navigator, 'clipboard', {value: {writeText: async text => copied.push(text)}});
+    const draft = '## Work\nLogo\n<!-- internal note';
+    await open(draft, 'scope.md');
+    get('replace-project').click();
+    const block = get('block-comments');
+    const warning = get('comment-blocked');
+    block.click();
+    for (const id of ['copy-scope', 'download', 'download-html']) {
+      get(id).click();
+      assert.equal(window.document.activeElement, warning);
+      assert.match(warning.textContent, /^Sharing blocked.*draft line 3/);
+      assert.doesNotMatch(warning.textContent, /internal note/);
+    }
+    assert.deepEqual(copied, []);
+    assert.equal(downloads.length, 0);
+    const project = (await save()).text;
+    assert.equal(JSON.parse(project).draft, draft);
+    assert.doesNotMatch(project, /block-comments/);
+    block.click();
+    assert.ok(warning.hidden);
+    assert.equal((await save('download')).text, draft);
+    block.click();
+    fill('scope-output', '## Example\n~~~\n<!-- example -->\n~~~');
+    assert.ok(block.checked && warning.hidden);
+    get('copy-scope').click();
+    assert.deepEqual(copied, [get('scope-output').value]);
+    await open(project);
+    get('replace-project').click();
+    assert.ok(!block.checked);
+  });
+
   test(page + ' selects draft placeholders in order, preserving surrounding text', async t => {
     const {window, get, fill} = await openUi(t, standalone);
     for (const [key, value] of Object.entries({...sample, timing: 'TBC', price: 'Fixed fee, travel TBD'})) fill(key, value);
