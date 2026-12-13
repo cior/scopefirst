@@ -2154,6 +2154,69 @@ test('CLI excerpt matches the offline selection for Markdown and saved projects'
   assert.match(run('excerpt', '--markdown', project, ...selection).stderr, /Use --project/);
 });
 
+test('CLI excerpt selects repeated headings by draft line and title in the same order as the offline picker', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-lines-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const md = path.join(temp, 'scope.md');
+  const project = path.join(temp, 'saved.json');
+  const ui = await openUi(t, true);
+  const {save} = projectFiles(ui);
+  for (const [id, value] of Object.entries(sample)) ui.fill(id, value);
+  ui.get('form').requestSubmit();
+  const draft = [
+    '# Internal', '## Timing', 'Private estimate', '## Deliverables', 'Preview',
+    '~~~md', '## Timing', '~~~', '', '  ## TIMING', 'Friday', '# Notes', 'Internal details',
+  ].join('\n');
+  ui.fill('scope-output', draft);
+  const boxes = await showSections(ui.get);
+  boxes[1].click();
+  boxes[2].click();
+  fs.writeFileSync(md, draft.replaceAll('\n', '\r\n'));
+  fs.writeFileSync(project, (await save()).text);
+  const selection = ['--section-at', '10', ' Timing ', '--section', 'Deliverables'];
+  const preview = run('excerpt', '--markdown', md, ...selection);
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.equal(preview.stdout, (await save('excerpt-md')).text);
+  assert.doesNotMatch(preview.stdout, /Private|Internal/);
+  const html = run('excerpt', '--project', project, ...selection, '--format', 'html');
+  assert.equal(html.status, 0, html.stderr);
+  assert.equal(html.stdout, (await save('excerpt-html')).text);
+  assert.doesNotMatch(html.stdout, /Private|Internal|Acme Bakery|Add ordering/);
+  const both = run('excerpt', '--markdown', md, '--section-at', '10', 'Timing', '--section-at', '2', 'TIMING');
+  assert.equal(both.status, 0, both.stderr);
+  assert.equal(both.stdout, '## Timing\nPrivate estimate\n\n  ## TIMING\nFriday');
+});
+
+test('CLI excerpt refuses stale, fenced, duplicate and invalid line selections before writing anything', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-line-errors-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const input = path.join(temp, 'scope.md');
+  const output = path.join(temp, 'selection.md');
+  fs.writeFileSync(input, '## Work\nPrivate wording\n~~~\n## Timing\n~~~\n## Budget\nInternal\n## Timing\nFriday');
+  const args = ['excerpt', '--markdown', input, '--section', 'Work', '--section-at'];
+  for (const [options, message] of [
+    [['4', 'Timing'], /no matching ## heading on line 4/],
+    [['6', 'Timing'], /no matching ## heading on line 6/],
+    [['99', 'Private heading'], /no matching ## heading on line 99/],
+    [['1', 'Work'], /selected by both/],
+    [['8', 'Timing', '--section-at', '8', 'Timing'], /repeats line/],
+    [['8'], /heading title/],
+    [['8', '  '], /heading title/],
+    [['8', 'Timing\nPrivate'], /heading title/],
+    ...['0', '-1', '1.5', '8e0', '9007199254740993'].map(value => [[value, 'Timing'], /positive whole/]),
+  ]) {
+    const result = run(...args, ...options, '--out', output);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, message);
+    assert.doesNotMatch(result.stderr, /Private|Work|Timing|Budget|Internal/i);
+    assert.equal(fs.existsSync(output), false);
+  }
+  const stale = run(...args, '6', 'Timing');
+  assert.equal(stale.status, 2);
+  assert.equal(stale.stdout, '');
+});
+
 test('CLI excerpt rejects incomplete or ambiguous selections without leaking a partial draft', t => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-selection-'));
   t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
@@ -2166,7 +2229,7 @@ test('CLI excerpt rejects incomplete or ambiguous selections without leaking a p
     [draft, ['--section', '  '], /heading title/],
     [draft, [...work, '--section', 'work'], /repeats/],
     [draft, [...work, '--section', 'Private heading'], /#2 has no matching/],
-    [draft, [...work, '--section', 'Price'], /#2 matches multiple headings on lines 3, 5/],
+    [draft, [...work, '--section', 'Price'], /#2 matches multiple headings on lines 3, 5.*--section-at LINE TITLE/],
     [draft, [...work, '--project', input], /exactly one/],
     [draft, [...work, '--markdown', input], /Invalid option/],
     [draft, [...work, '--format', 'pdf'], /md or html/],

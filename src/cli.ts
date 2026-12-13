@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import {scope, changeMessage, checklist, parseProject, projectSpec, draftSections, sectionChanges, renderHtml} from './core.js';
 import {outlinePrompts, reviewDraft, reviewText} from './review.js';
 import {buildUi} from './ui.js';
-const help=`scopefirst ui --out scopefirst-ui.html\nscopefirst export --project FILE [--format md|html] [--out FILE]\nscopefirst excerpt (--markdown FILE | --project FILE) --section TITLE [--section TITLE ...] [--format md|html] [--out FILE]\nscopefirst compare (--before-markdown FILE | --before-project FILE) (--after-markdown FILE | --after-project FILE) [--format text|json]\nscopefirst review (--markdown FILE | --project FILE) [--require-section TITLE ...] [--format text|json]\nscopefirst outline --preset website|webapp|retainer|audit --client NAME --agency NAME [--out FILE]\nscopefirst change --client NAME --agency NAME --item TEXT --impact TEXT [--fee TEXT]\nscopefirst checklist`;
+const help=`scopefirst ui --out scopefirst-ui.html\nscopefirst export --project FILE [--format md|html] [--out FILE]\nscopefirst excerpt (--markdown FILE | --project FILE) (--section TITLE | --section-at LINE TITLE) ... [--format md|html] [--out FILE]\nscopefirst compare (--before-markdown FILE | --before-project FILE) (--after-markdown FILE | --after-project FILE) [--format text|json]\nscopefirst review (--markdown FILE | --project FILE) [--require-section TITLE ...] [--format text|json]\nscopefirst outline --preset website|webapp|retainer|audit --client NAME --agency NAME [--out FILE]\nscopefirst change --client NAME --agency NAME --item TEXT --impact TEXT [--fee TEXT]\nscopefirst checklist`;
 
 function readText(file: string, kind: 'Project' | 'Markdown'): string {
   const {maxBytes} = projectSpec();
@@ -50,25 +50,40 @@ function comparisonText(changes: ReturnType<typeof comparisonReport>) {
     + (summary.length ? summary.join('\n') : 'No changes within named sections.') + '\n';
 }
 
-function excerpt(draft: string, selected: ReadonlyMap<string, number>): string {
+function headingKey(value: string | undefined, option: string): string {
+  const key = value?.trim().toLowerCase();
+  if (!key || value?.startsWith('--') || /[\r\n]/.test(key)) throw new Error(`${option} needs a heading title on one line`);
+  return key;
+}
+
+function excerpt(draft: string, titles: ReadonlyMap<string, number>, atLines: ReadonlyMap<number, string>): string {
   if (!draft.trim() || draft.includes('\0')) throw new Error('Choose a nonblank text draft');
   const sections = draftSections(draft);
-  for (const [key, position] of selected) {
+  const selected = new Set<number>();
+  for (const [key, position] of titles) {
     const option = `--section #${position}`;
     const matches = sections.filter(section => section.title.toLowerCase() === key);
     if (!matches.length) throw new Error(`${option} has no matching ## heading`);
     if (matches.length > 1) {
-      throw new Error(`${option} matches multiple headings on lines ${matches.map(s => s.line).join(', ')}. Choose by line in the offline page.`);
+      throw new Error(`${option} matches multiple headings on lines ${matches.map(s => s.line).join(', ')}. Use --section-at LINE TITLE instead.`);
     }
+    selected.add(matches[0]!.line);
   }
-  return sections.filter(section => selected.has(section.title.toLowerCase())).map(section => section.text).join('\n\n');
+  for (const [line, key] of atLines) {
+    const match = sections.find(section => section.line === line);
+    if (match?.title.toLowerCase() !== key) throw new Error(`--section-at has no matching ## heading on line ${line}`);
+    if (selected.has(line)) throw new Error(`Line ${line} was selected by both --section and --section-at`);
+    selected.add(line);
+  }
+  return sections.filter(section => selected.has(section.line)).map(section => section.text).join('\n\n');
 }
 
 try {
  const [command,...args]=process.argv.slice(2);if(!command||command==='--help'){console.log(help);}else{
- const allowed:Record<string,string[]>={ui:['out'],compare:['before-markdown','before-project','after-markdown','after-project','format'],review:['markdown','project','require-section','format'],export:['project','format','out'],excerpt:['markdown','project','section','format','out'],outline:['preset','client','agency','out'],change:['client','agency','item','impact','fee'],checklist:[]};if(!allowed[command])throw new Error('Unknown command');
+ const allowed:Record<string,string[]>={ui:['out'],compare:['before-markdown','before-project','after-markdown','after-project','format'],review:['markdown','project','require-section','format'],export:['project','format','out'],excerpt:['markdown','project','section','section-at','format','out'],outline:['preset','client','agency','out'],change:['client','agency','item','impact','fee'],checklist:[]};if(!allowed[command])throw new Error('Unknown command');
  const flags: Record<string, string> = {};
  const titles = new Map<string, number>();
+ const atLines = new Map<number, string>();
  for (let i = 0; i < args.length; i++) {
    const arg = args[i]!;
    const name = arg.slice(2);
@@ -77,11 +92,15 @@ try {
    }
    const value = args[++i];
    if (!value || value.startsWith('--')) throw new Error(`Missing value for ${arg}`);
-   if (name === 'section' || name === 'require-section') {
-     const key = value.trim().toLowerCase();
+   if (name === 'section-at') {
+     const line = Number(value);
+     if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(line)) throw new Error('--section-at needs a positive whole line number');
+     if (atLines.has(line)) throw new Error(`--section-at repeats line ${line}`);
+     atLines.set(line, headingKey(args[++i], arg));
+   } else if (name === 'section' || name === 'require-section') {
      const position = titles.size + 1;
      const option = `--${name} #${position}`;
-     if (!key || /[\r\n]/.test(key)) throw new Error(`${option} needs a heading title on one line`);
+     const key = headingKey(value, option);
      if (titles.has(key)) throw new Error(`${option} repeats an earlier selection`);
      titles.set(key, position);
    } else flags[name] = value;
@@ -98,8 +117,8 @@ try {
  else if (command === 'export' || command === 'excerpt') {
    const format = flags.format ?? 'md';
    if (format !== 'md' && format !== 'html') throw new Error('Use --format md or html');
-   if (command === 'excerpt' && !titles.size) throw new Error('Choose at least one --section TITLE');
-   const draft = command === 'excerpt' ? excerpt(inputDraft(), titles) : readDraft(req('project'));
+   if (command === 'excerpt' && !titles.size && !atLines.size) throw new Error('Choose at least one --section TITLE or --section-at LINE TITLE');
+   const draft = command === 'excerpt' ? excerpt(inputDraft(), titles, atLines) : readDraft(req('project'));
    write(format === 'html' ? renderHtml(draft) : draft);
  }
  else if(command==='checklist'){write('# Scope-clarity checklist\n\n'+checklist.map(item=>`- [ ] ${item}`).join('\n')+'\n');}

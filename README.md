@@ -253,7 +253,15 @@ node dist/cli.js excerpt --project scopefirst-project.json --section 'Included w
 
 Repeat `--section` for each complete `##` heading title, without the hashes. Matching ignores case and surrounding spaces. Sections stay in draft order. As in the offline picker, each includes its subsections and fenced examples up to but excluding the next `#` or `##` heading. Review the selected text for private details before sharing it.
 
-Use one UTF-8 file up to 2 MiB with at most 100 named sections. If a requested heading is missing or ambiguous, a selection repeats, or a code fence is left open, the command exits with code 2 without writing an excerpt. For repeated headings, use **Share selected sections** in the offline page to choose by line number.
+If `--section Timing` finds headings on lines 2 and 10, check which schedule you want. To include only the second schedule alongside the deliverables, use the line number and title together.
+
+```sh
+node dist/cli.js excerpt --markdown scope.md --section-at 10 Timing --section Deliverables
+```
+
+Count lines from 1 in the draft, including blank lines. For a saved project, count within the edited scope. Repeat `--section-at LINE TITLE` to choose multiple occurrences. If line 10 now says `## Budget`, the command stops. If it still says `## Timing`, the text underneath may have changed, so check the preview before sharing.
+
+Use one UTF-8 file up to 2 MiB with at most 100 named sections. If a requested heading is missing or ambiguous, a selection repeats, or a code fence is left open, the command exits with code 2 without writing an excerpt.
 
 Markdown is the default. Use `--format html` for printable HTML. Omit `--out` for standard output or choose a new filename to avoid overwriting existing work.
 
