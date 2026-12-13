@@ -26,6 +26,8 @@ Use **Download Markdown** to keep the edited scope. Line endings are normalized 
 
 Open **Check for old names and phrases** and enter the previous client's name, project name or internal labels, one per line. Choose **Select next matching line** to highlight a whole line in the draft. For example, if the first two phrases appear together on line 8, the editor counts one matching line and reports "Draft line 8 matches list lines 1, 2."
 
+The editor checks both the Markdown and the wording readers see in printable HTML. For example, entering `Old Studio` also catches `**Old** Studio`. Inside fenced examples the stars stay literal.
+
 The count updates as you edit. Selection starts after the current selection and wraps to the top. The check uses the same [matching rules as the CLI](#catch-an-old-client-name-before-sharing), including headings and fenced examples. Enter up to 100 distinct phrases. A short phrase can match inside a longer word, and a name split across lines can go undetected.
 
 By default, matches are warnings. Turn on **Block sharing on a match** to stop the current scope’s copy and download buttons when a listed phrase appears. If the previous client’s name appears only in **Budget**, you can still copy or download **Deliverables** alone under **Share selected sections**.
@@ -313,7 +315,7 @@ node dist/cli.js review --project scopefirst-project.json --avoid-terms terms.tx
 
 If the phrases on lines 1 and 3 of the list appear together on line 8 of the draft, the report says `Line 8 — Matches --avoid-terms lines 1, 3`. JSON gives `{"kind":"avoided-term","line":8,"termLines":[1,3]}`. Each phrase counts once per matching line. Both reports omit the wording. Matches use exit code 1.
 
-The check looks for literal substrings anywhere on a single draft line, including headings and fenced examples. It ignores case and extra whitespace and recognizes Scopefirst's Markdown escapes. Short names can match inside longer words. Spelling changes, added formatting or a line break can hide a match. Review the draft yourself before sharing.
+The check looks for literal substrings anywhere on a single draft line, including headings and fenced examples. It ignores case and extra whitespace and recognizes Scopefirst's Markdown escapes. Outside fenced examples it also checks the text after applying Scopefirst’s bold and escape rules. For example, `Old Studio` matches `Old **Studio**` in a list item. Short names can match inside longer words. Spelling changes, unsupported formatting or a line break can hide a match. Review the draft yourself before sharing.
 
 Use up to 100 distinct phrases in a file up to 2 MiB. Blank lines are skipped and duplicates use the first line number. An empty or invalid list stops the review with exit code 2.
 

@@ -344,11 +344,12 @@
   const phraseLocation = get('phrase-location');
   function* matchingLines(terms, text = scopeOutput.value) {
     // Textarea values use LF. Keep original offsets even when normalization changes length.
+    const readFence = Scopebox.createFenceReader();
     let number = 0;
     for (const match of text.matchAll(/([^\n]*)(?:\n|$)/g)) {
       number++;
       if (!match[1]) continue;
-      const rows = Scopebox.matchingTermLines(match[1], terms);
+      const rows = Scopebox.matchingTermLines(match[1], terms, !!readFence(match[1]));
       if (rows.length) yield {number, rows, index: match.index, end: match.index + match[1].length};
     }
   }

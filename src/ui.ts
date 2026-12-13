@@ -1,9 +1,9 @@
 import {presetPattern} from './review.js';
 import { assets } from './assets.generated.js';
-import {termKey,parseAvoidTerms,matchingTermLines,createFenceReader,sectionHeading,draftSections,sectionChanges,emptyDraftSections,clean,inline,bullets,normalize,scope,changeMessage,renderHtml,openIntakeTopics,intakeQuestions,isPlaceholder,overlapKey,overlapItem,firstScopeOverlap,firstDraftOverlap,draftTimingMismatch,draftLines,draftOverlaps,draftPlaceholders,projectSpec,parseProject} from './core.js';
+import {escapeHtml,formatInline,termKey,parseAvoidTerms,matchingTermLines,createFenceReader,sectionHeading,draftSections,sectionChanges,emptyDraftSections,clean,inline,bullets,normalize,scope,changeMessage,renderHtml,openIntakeTopics,intakeQuestions,isPlaceholder,overlapKey,overlapItem,firstScopeOverlap,firstDraftOverlap,draftTimingMismatch,draftLines,draftOverlaps,draftPlaceholders,projectSpec,parseProject} from './core.js';
 export function buildUi():string {
  let page=assets.template;const css=assets.css;const app=assets.app;
- const helpers = [termKey, openIntakeTopics, clean, inline, bullets, normalize, isPlaceholder, overlapKey, overlapItem, draftLines];
+ const helpers = [escapeHtml, formatInline, termKey, openIntakeTopics, clean, inline, bullets, normalize, isPlaceholder, overlapKey, overlapItem, draftLines];
  const api = {parseAvoidTerms, matchingTermLines, createFenceReader, sectionHeading, draftSections, sectionChanges, emptyDraftSections, scope, changeMessage, renderHtml, intakeQuestions, firstScopeOverlap, firstDraftOverlap, draftOverlaps, draftTimingMismatch, draftPlaceholders, projectSpec, parseProject};
  const declarations = [...helpers, ...Object.values(api)].map(fn => fn.toString()).join('\n');
  const code = `const Scopebox = (() => {\n${declarations}\nreturn {${Object.keys(api).join(',')}, presetPattern: ${presetPattern}};\n})();\n${app}`;

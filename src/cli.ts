@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
-import {scope, changeMessage, checklist, openIntakeTopics, parseProject, projectSpec, draftSections, sectionChanges, renderHtml, matchingTermLines} from './core.js';
+import {scope, changeMessage, checklist, openIntakeTopics, parseProject, projectSpec, draftSections, sectionChanges, renderHtml, createFenceReader, matchingTermLines} from './core.js';
 import {outlinePrompts, parseAvoidTerms, reviewDraft, reviewText} from './review.js';
 import {buildUi} from './ui.js';
 const topicNames: string[] = openIntakeTopics({}).map(([topic]) => topic);
@@ -108,9 +108,10 @@ function excerptSections(draft: string, titles: ReadonlyMap<string, number>, atL
 function firstTermMatch(parts: {line: number, text: string}[], terms: ReturnType<typeof parseAvoidTerms>) {
   if (!terms.length) return;
   for (const {line, text} of parts) {
+    const readFence = createFenceReader();
     for (const [offset, value] of text.split('\n').entries()) {
       if (!value) continue;
-      const termLines = matchingTermLines(value, terms);
+      const termLines = matchingTermLines(value, terms, !!readFence(value));
       if (termLines.length) return reviewText([{kind: 'avoided-term', line: line + offset, termLines}]);
     }
   }

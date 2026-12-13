@@ -99,12 +99,16 @@ function parseAvoidTerms(text) {
         throw new Error('List at least one phrase to check.');
     return terms;
 }
-function matchingTermLines(text, terms) {
+function matchingTermLines(text, terms, inFence = false) {
     const key = termKey(text);
+    // Keep source matches, including literal Markdown. Code examples are never formatted.
+    const visible = !inFence && (text.includes('**') || text.includes('\\'))
+        ? termKey(formatInline(text, 'text')) : '';
     const termLines = [];
     for (const { line: termLine, literal, escaped } of terms) {
-        if (key.includes(literal) || (escaped !== literal && key.includes(escaped)))
+        if (key.includes(literal) || (escaped !== literal && key.includes(escaped)) || visible.includes(literal)) {
             termLines.push(termLine);
+        }
     }
     return termLines;
 }
@@ -397,32 +401,37 @@ function changeMessage(input) {
     out.push('Let’s confirm the scope and any effect on timing or price before starting the additional work.', '', 'Thanks,', inline(provider), '');
     return out.join('\n');
 }
-function renderHtml(text) {
-    // Escape draft text before adding markup for supported Markdown formatting.
-    const escape = (value) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    function formatLine(line) {
-        const parts = [];
-        let opening = -1;
-        let start = 0;
-        for (const match of line.matchAll(/\\([\\`*_{}\[\]<>#!|]|~(?=~~))|\*\*/g)) {
-            parts.push(escape(line.slice(start, match.index)));
-            start = match.index + match[0].length;
-            if (match[1]) {
-                parts.push(escape(match[1]));
-            }
-            else if (opening === -1) {
-                opening = parts.length;
-                parts.push('**');
-            }
-            else {
-                parts[opening] = '<strong>';
-                parts.push('</strong>');
-                opening = -1;
-            }
+function escapeHtml(value) {
+    return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+// The phrase checker and the printable document must interpret bold and escapes alike.
+function formatInline(line, output) {
+    const html = output === 'html';
+    const escape = html ? escapeHtml : (value) => value;
+    const parts = [];
+    let opening = -1;
+    let start = 0;
+    for (const match of line.matchAll(/\\([\\`*_{}\[\]<>#!|]|~(?=~~))|\*\*/g)) {
+        parts.push(escape(line.slice(start, match.index)));
+        start = match.index + match[0].length;
+        if (match[1]) {
+            parts.push(escape(match[1]));
         }
-        parts.push(escape(line.slice(start)));
-        return parts.join('');
+        else if (opening === -1) {
+            opening = parts.length;
+            parts.push('**');
+        }
+        else {
+            parts[opening] = html ? '<strong>' : '';
+            parts.push(html ? '</strong>' : '');
+            opening = -1;
+        }
     }
+    parts.push(escape(line.slice(start)));
+    return parts.join('');
+}
+function renderHtml(text) {
+    const formatLine = (line) => formatInline(line, 'html');
     const blocks = [];
     const readFence = createFenceReader();
     let codeStart = '';
@@ -440,7 +449,7 @@ function renderHtml(text) {
         const fence = readFence(line);
         if (fence) {
             if (fence === 'code')
-                lines.push(escape(line));
+                lines.push(escapeHtml(line));
             else {
                 flush();
                 if (fence === 'open') {
@@ -468,7 +477,7 @@ function renderHtml(text) {
     }
     // An unmatched opener may be ordinary draft text. Keep it in full exports.
     if (group === 'code')
-        lines.unshift(escape(codeStart));
+        lines.unshift(escapeHtml(codeStart));
     flush();
     return `<!doctype html>
 <html lang="en"><head>

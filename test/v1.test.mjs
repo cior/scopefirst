@@ -550,6 +550,32 @@ for (const standalone of [false, true]) {
     assert.ok(!get('phrase-review').open);
   });
 
+  test(page + ' finds a name split by bold text and selects the original Markdown line', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {open, downloads} = projectFiles(ui);
+    const line = '- **Old**   Studio handoff';
+    const example = ['## Work', '~~~', line, '~~~'].join('\n');
+    await open(example + '\n' + line, 'scope.md');
+    get('replace-project').click();
+    fill('phrases', 'Old studio\nhandoff notes');
+    assert.equal(get('phrase-status').textContent, '1 matching line');
+    get('next-phrase').click();
+    const field = get('scope-output');
+    assert.equal(field.value.slice(field.selectionStart, field.selectionEnd), line);
+    assert.equal(get('phrase-location').textContent, 'Draft line 5 matches list line 1.');
+    get('block-phrases').click();
+    get('download-html').click();
+    assert.equal(get('phrase-location').textContent, 'Sharing blocked. Draft line 5 matches list line 1.');
+    const [work] = await showSections(get);
+    work.click();
+    get('excerpt-md').click();
+    assert.equal(get('phrase-location').textContent, 'Sharing blocked. Selection line 5 matches list line 1.');
+    assert.equal(downloads.length, 0);
+    fill('scope-output', example);
+    assert.equal(get('phrase-status').textContent, '0 matching lines');
+  });
+
   test(page + ' blocks matching scope exports and checks only selected Markdown for excerpts', async t => {
     const ui = await openUi(t, standalone);
     const {get, fill, window} = ui;
@@ -2886,7 +2912,7 @@ test('CLI export checks the edited draft only and refuses an unusable phrase lis
   const output = path.join(temp, 'scope.md');
   const project = JSON.parse((await projectFiles(await openUi(t, true)).save()).text);
   project.fields.change = 'Private note';
-  project.draft = '# Plan\n## Old\\_name\nTBD';
+  project.draft = '# Plan\n## **Old**\\_name\nTBD';
   fs.writeFileSync(input, JSON.stringify(project));
   const args = ['export', '--project', input, '--avoid-terms', terms];
   fs.writeFileSync(terms, 'Private note\nOld_name');
@@ -3038,6 +3064,33 @@ test('CLI review locates old wording without quoting the terms or draft', t => {
   assert.doesNotMatch(report.stdout + report.stderr, /\bold\b|studio|id_7|internal|timing/i);
   assert.equal(fs.readFileSync(list, 'utf8'), terms);
   assert.equal(fs.readFileSync(file, 'utf8'), draft);
+});
+
+test('CLI matches both Markdown and visible words once per term using the HTML formatting rules', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-bold-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const file = path.join(temp, 'scope.md');
+  const list = path.join(temp, 'terms.txt');
+  const draft = ['## Example', '~~~', '**Old** Studio', '~~~', 'Old **Studio',
+    '\\*\\*Old\\*\\* Studio', '## Work', '- **Old** Studio & \\[A_B\\]', 'O**ld Stu**dio'].join('\r\n');
+  fs.writeFileSync(file, draft);
+  fs.writeFileSync(list, 'Old Studio\n**Old**\nStudio\nStudio & [A_B]');
+  const args = ['--markdown', file, '--avoid-terms', list];
+  const report = run('review', ...args, '--format', 'json');
+  assert.equal(report.status, 1, report.stderr);
+  assert.deepEqual(JSON.parse(report.stdout).findings, [
+    {kind: 'avoided-term', line: 3, termLines: [2, 3]},
+    {kind: 'avoided-term', line: 5, termLines: [3]},
+    {kind: 'avoided-term', line: 6, termLines: [2, 3]},
+    {kind: 'avoided-term', line: 8, termLines: [1, 2, 3, 4]},
+    {kind: 'avoided-term', line: 9, termLines: [1, 3]},
+  ]);
+  fs.writeFileSync(list, 'Old Studio');
+  assert.equal(run('excerpt', ...args, '--section', 'Example').status, 0);
+  const blocked = run('excerpt', ...args, '--section', 'Work', '--format', 'html');
+  assert.equal(blocked.status, 1);
+  assert.equal(blocked.stdout, '');
+  assert.equal(blocked.stderr, 'Export blocked. Line 8 — Matches --avoid-terms line 1\n');
 });
 
 test('CLI review rejects unusable term lists before returning a report', t => {

@@ -86,7 +86,7 @@ export function reviewDraft(draft: string, required: ReadonlyMap<string, number>
     }
     // Examples and headings are shared too. Report only positions in the two files.
     if (terms.length) {
-      const termLines = matchingTermLines(text, terms);
+      const termLines = matchingTermLines(text, terms, !!fence);
       if (termLines.length) findings.push({kind: 'avoided-term', line, termLines});
     }
     let count = 0;
