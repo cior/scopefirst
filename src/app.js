@@ -441,6 +441,24 @@
     phraseReader = null;
     phraseFileStatus.textContent = '';
   }
+  function projectPhrases(text, current) {
+    const project = Scopebox.parseProject(text);
+    if (!project) throw new Error('Choose a valid Scopefirst v1 project file.');
+    const {client, project: title} = project.fields;
+    const names = [client.trim(), title.trim()].filter(Boolean);
+    if (!names.length) throw new Error('This project has no client or project name.');
+    const existing = current.trim() ? Scopebox.parseAvoidTerms(current) : [];
+    const seen = new Set(existing.map(term => term.literal));
+    const additions = [];
+    for (const name of names) {
+      const key = Scopebox.termKey(name);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      additions.push(name);
+    }
+    if (!additions.length) throw new Error('All names from this project are already listed.');
+    return additions.join('\n');
+  }
   get('add-phrases').addEventListener('click', () => phraseFile.click());
   phraseFile.addEventListener('change', () => {
     const file = phraseFile.files[0];
@@ -452,7 +470,10 @@
       updatePhrases();
       phraseFileStatus.textContent = message + ' The list is unchanged.';
     }
-    if (!/\.txt$/i.test(file.name) || file.size > maxBytes) return failed('Choose a .txt file of 2 MiB or less.');
+    const fromProject = /\.json$/i.test(file.name);
+    if ((!fromProject && !/\.txt$/i.test(file.name)) || file.size > maxBytes) {
+      return failed('Choose a .txt or .json file of 2 MiB or less.');
+    }
     const reader = new FileReader();
     phraseReader = reader;
     phraseFileStatus.textContent = 'Reading phrases…';
@@ -466,10 +487,14 @@
         return failed('Choose a UTF-8 text file.');
       }
       const current = phrases.value;
-      const combined = current + (current && !current.endsWith('\n') ? '\n' : '') + text;
-      if (new Blob([combined]).size > maxBytes) return failed('Keep the combined list within 2 MiB.');
-      let count;
+      let combined, count;
       try {
+        if (fromProject) text = projectPhrases(text, current);
+        else if (text.trimStart().startsWith('{') && Scopebox.parseProject(text)) {
+          return failed('Use a .json extension to add names from a saved project.');
+        }
+        combined = current + (current && !current.endsWith('\n') ? '\n' : '') + text;
+        if (new Blob([combined]).size > maxBytes) return failed('Keep the combined list within 2 MiB.');
         Scopebox.parseAvoidTerms(text);
         count = Scopebox.parseAvoidTerms(combined).length;
       } catch (error) {
@@ -478,7 +503,8 @@
       phraseReader = null;
       phrases.value = combined;
       phrases.dispatchEvent(new Event('input', {bubbles: true}));
-      phraseFileStatus.textContent = `File added. Checking ${count} distinct ${count === 1 ? 'phrase' : 'phrases'}.`;
+      const added = fromProject ? 'Names added.' : 'File added.';
+      phraseFileStatus.textContent = `${added} Checking ${count} distinct ${count === 1 ? 'phrase' : 'phrases'}.`;
     };
     reader.readAsArrayBuffer(file);
   });

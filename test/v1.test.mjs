@@ -719,6 +719,66 @@ for (const standalone of [false, true]) {
     assert.equal((await save('download')).text, '## Work\n- **Old** Café');
   });
 
+  test(page + ' checks names from an earlier project without opening it or copying other fields', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {save, open, downloads} = projectFiles(ui);
+    for (const [key, value] of Object.entries(sample)) fill(key, value);
+    get('form').requestSubmit();
+    const earlier = (await save()).text;
+    await open('## Work\n- **Acme** Bakery\n- Northwind Studio\n- Add ordering', 'current.md');
+    get('replace-project').click();
+    const current = (await save()).text;
+    fill('phrases', 'Other label');
+    get('block-phrases').click();
+    assert.ok(get('phrase-file').accept.split(',').includes('.json'));
+    const reading = chooseFile(ui, 'phrase-file', earlier, 'earlier.JSON');
+    const before = downloads.length;
+    get('download').click();
+    assert.match(get('phrase-location').textContent, /blocked.*finish loading/);
+    await reading;
+    assert.equal(get('phrases').value, 'Other label\nAcme Bakery\nBakery website');
+    assert.match(get('phrase-file-status').textContent, /3 distinct phrases/);
+    assert.equal(get('phrase-status').textContent, '1 matching line');
+    get('download-html').click();
+    assert.equal(get('phrase-location').textContent, 'Sharing blocked. Draft line 2 matches list line 2.');
+    assert.equal(downloads.length, before);
+    checkUnsaved(ui, '');
+    assert.equal((await save()).text, current);
+  });
+
+  test(page + ' imports only new names and keeps the original list on project errors', async t => {
+    const ui = await openUi(t, standalone);
+    const {get, fill} = ui;
+    const {save} = projectFiles(ui);
+    const project = JSON.parse((await save()).text);
+    const file = (client, title) => JSON.stringify({...project, fields: {...project.fields, client, project: title}});
+    fill('phrases', 'Café North');
+    get('block-phrases').click();
+    await chooseFile(ui, 'phrase-file', file('CAFE\u0301  north', ' Spring menu '), 'names.json');
+    await chooseFile(ui, 'phrase-file', file(' ', 'Summer menu'), 'next.json');
+    const expected = 'Café North\nSpring menu\nSummer menu';
+    assert.equal(get('phrases').value, expected);
+    for (const [text, name, error] of [
+      [file('Spring menu', ''), 'duplicate.json', /already listed/],
+      [file('', ' '), 'empty.json', /no client or project name/],
+      [file('Old client', 'Old project'), 'renamed.txt', /\.json extension/],
+      [file('Old client', 'Bad\0title'), 'invalid.json', /plain text/],
+      [file('Old client', 'Two\nlines'), 'invalid.json', /valid Scopefirst/],
+      ['{"fields":{"client":"Old client"}}', 'partial.json', /valid Scopefirst/],
+    ]) {
+      await chooseFile(ui, 'phrase-file', text, name);
+      assert.match(get('phrase-file-status').textContent, error);
+      assert.equal(get('phrases').value, expected);
+      assert.ok(get('block-phrases').checked);
+    }
+    const existing = Array.from({length: 99}, (_, i) => 'Term ' + i).join('\n');
+    fill('phrases', existing);
+    await chooseFile(ui, 'phrase-file', file('First', 'Second'), 'names.json');
+    assert.match(get('phrase-file-status').textContent, /100 distinct/);
+    assert.equal(get('phrases').value, existing);
+  });
+
   test(page + ' rejects invalid phrase files and oversized combinations without partial changes', async t => {
     const ui = await openUi(t, standalone);
     const {get, fill} = ui;
@@ -726,7 +786,7 @@ for (const standalone of [false, true]) {
     get('block-phrases').click();
     const hundred = Array.from({length: 100}, (_, i) => 'Label ' + i).join('\n');
     for (const [text, name, error] of [
-      ['Other', 'notes.json', /\.txt/], [Buffer.from([0xff]), 'list.txt', /UTF-8/],
+      ['Other', 'notes.md', /\.txt/], [Buffer.from([0xff]), 'list.txt', /UTF-8/],
       ['\n \t', 'list.txt', /at least one/], ['Bad\0text', 'list.txt', /plain text/],
       [hundred, 'list.txt', /100 distinct/], ['x'.repeat(2 ** 21), 'list.txt', /combined list/],
       ['x'.repeat(2 ** 21 + 1), 'list.txt', /2 MiB/],

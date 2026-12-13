@@ -28,7 +28,10 @@ Open **Check for old names and phrases** and enter the previous client's name, p
 
 The editor checks both the Markdown and the wording readers see in printable HTML. For example, entering `Old Studio` also catches `**Old** Studio`. Inside fenced examples the stars stay literal.
 
-Choose **Add phrases from file…** to reuse a local UTF-8 `.txt` file from the CLI’s `--avoid-terms` check. The editor appends the file below any phrases you already entered. Start with an empty list to keep line numbers aligned with the file. Blank lines count toward line numbers, and duplicate phrases use their first line.
+Choose **Add phrases or project names…** to extend the list from a local UTF-8 file.
+
+- Select a saved Scopefirst `.json` project to check for its client and project names. For example, if the earlier client was `Acme Bakery`, the check finds `**Acme** Bakery` in your current draft. Only those two name fields can add phrases. Blank names and names already on the list are skipped. Your current intake, draft and change notes stay in place.
+- Select a `.txt` file from the CLI’s `--avoid-terms` check to append its lines. Start with an empty list to keep line numbers aligned with the file. Blank lines count toward line numbers, and duplicate phrases use their first line.
 
 The file and combined list must each fit within 2 MiB. If the file is unreadable, contains no phrases or would put the list over 100 distinct phrases, the editor keeps your original list. Importing leaves **Block sharing on a match** as you set it.
 
