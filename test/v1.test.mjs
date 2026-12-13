@@ -3647,6 +3647,66 @@ test('CLI questions rejects invalid topics, options and projects before writing 
   assert.equal(fs.existsSync(output), false);
 });
 
+test('CLI sections lists only heading metadata and locates the requested excerpt in a saved draft', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-sections-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const md = path.join(temp, 'scope.md');
+  const project = path.join(temp, 'saved.json');
+  const draft = [
+    '# Internal', '## Timing', 'First estimate', ' ', '## Work', '### Details',
+    '~~~md', '## Example', '~~~', '  ## TIMING  ', 'Friday', '# Appendix', 'Internal notes', '## Empty', '',
+  ];
+  fs.writeFileSync(md, draft.join('\r\n'));
+  const ui = await openUi(t, true);
+  for (const [id, value] of Object.entries(sample)) ui.fill(id, value);
+  ui.get('form').requestSubmit();
+  ui.fill('scope-output', draft.join('\n'));
+  fs.writeFileSync(project, (await projectFiles(ui).save()).text);
+
+  const text = run('sections', '--markdown', md);
+  assert.equal(text.status, 0, text.stderr);
+  assert.equal(text.stdout, 'Lines 2–3 — "Timing" (repeated)\nLines 5–9 — "Work"\n'
+    + 'Lines 10–11 — "TIMING" (repeated)\nLine 14 — "Empty"\n');
+  const json = run('sections', '--project', project, '--format', 'json');
+  assert.equal(json.status, 0, json.stderr);
+  const report = JSON.parse(json.stdout);
+  assert.deepEqual(report, {sections: [
+    {line: 2, lastLine: 3, title: 'Timing', repeated: true},
+    {line: 5, lastLine: 9, title: 'Work', repeated: false},
+    {line: 10, lastLine: 11, title: 'TIMING', repeated: true},
+    {line: 14, lastLine: 14, title: 'Empty', repeated: false},
+  ]});
+  const {line, title} = report.sections[2];
+  const excerpt = run('excerpt', '--project', project, '--section-at', String(line), title);
+  assert.equal(excerpt.status, 0, excerpt.stderr);
+  assert.equal(excerpt.stdout, '  ## TIMING  \nFriday');
+});
+
+test('CLI sections distinguishes a draft with no sections from invalid input without partial output', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-list-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const md = path.join(temp, 'scope.md');
+  const args = ['sections', '--markdown', md];
+  fs.writeFileSync(md, '# Title\n##\n### Detail');
+  const empty = run(...args, '--format', 'json');
+  assert.equal(empty.status, 0, empty.stderr);
+  assert.deepEqual(JSON.parse(empty.stdout), {sections: []});
+  assert.equal(run(...args).stdout, 'No named ## sections.\n');
+  for (const draft of ['  ', '## Internal\n\0', '## Internal\n~~~', '## Internal\n'.repeat(101)]) {
+    fs.writeFileSync(md, draft);
+    const result = run(...args);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.doesNotMatch(result.stderr, /Internal/);
+  }
+  fs.writeFileSync(md, '## Work');
+  for (const options of [['--project', md], ['--format', 'html'], ['--section', 'Work']]) {
+    const result = run(...args, ...options);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+  }
+});
+
 test('CLI excerpt matches the offline selection for Markdown and saved projects', async t => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-excerpt-'));
   t.after(() => fs.rmSync(temp, {recursive: true, force: true}));

@@ -12,6 +12,8 @@ scopefirst questions --project FILE [--topic NAME ...] [--format text|json] [--o
 scopefirst export (--markdown FILE | --project FILE) [--require-section TITLE ...] ${referenceUsage} [--strict] [--avoid-terms FILE] [--avoid-project FILE] [--format md|html] [--out FILE]
   --require-section requires exactly one nonempty ## section with that title in the full export.
   For export and review, require every distinct ## title from one earlier draft or regenerated intake.
+scopefirst sections (--markdown FILE | --project FILE) [--format text|json]
+  List ## titles and draft line ranges. Use the first line with excerpt --section-at.
 scopefirst excerpt (--markdown FILE | --project FILE) (--section TITLE | --section-at LINE TITLE) ... [--strict] [--avoid-terms FILE] [--avoid-project FILE] [--format md|html] [--out FILE]
   --strict blocks output if review finds problems in the selected Markdown.
 scopefirst compare (--before-markdown FILE | --before-project FILE | --before-intake FILE) (--after-markdown FILE | --after-project FILE | --after-intake FILE) [--section TITLE ...] [--format text|json]
@@ -95,9 +97,34 @@ function headingKey(value: string | undefined, option: string): string {
   return key;
 }
 
-function excerptSections(draft: string, titles: ReadonlyMap<string, number>, atLines: ReadonlyMap<number, string>) {
+function namedSections(draft: string) {
   if (!draft.trim() || draft.includes('\0')) throw new Error('Choose a nonblank text draft');
-  const sections = draftSections(draft);
+  return draftSections(draft);
+}
+
+function sectionList(draft: string) {
+  const sections = namedSections(draft);
+  const counts = new Map<string, number>();
+  for (const {title} of sections) {
+    const key = title.toLowerCase();
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return sections.map(({line, title, text}) => ({
+    line, lastLine: line + text.split('\n').length - 1, title,
+    repeated: counts.get(title.toLowerCase())! > 1,
+  }));
+}
+
+function sectionListText(sections: ReturnType<typeof sectionList>) {
+  if (!sections.length) return 'No named ## sections.\n';
+  return sections.map(({line, lastLine, title, repeated}) => {
+    const range = line === lastLine ? `Line ${line}` : `Lines ${line}–${lastLine}`;
+    return `${range} — ${JSON.stringify(title)}${repeated ? ' (repeated)' : ''}\n`;
+  }).join('');
+}
+
+function excerptSections(draft: string, titles: ReadonlyMap<string, number>, atLines: ReadonlyMap<number, string>) {
+  const sections = namedSections(draft);
   const selected = new Set<number>();
   for (const [key, position] of titles) {
     const option = `--section #${position}`;
@@ -154,6 +181,7 @@ try {
    compare: ['before-markdown', 'before-project', 'before-intake', 'after-markdown', 'after-project', 'after-intake', 'section', 'format'],
    review: ['markdown', 'project', 'require-section', ...referenceOptions, 'avoid-terms', 'avoid-project', 'format'],
    export: ['markdown', 'project', 'require-section', ...referenceOptions, 'strict', 'avoid-terms', 'avoid-project', 'format', 'out'],
+   sections: ['markdown', 'project', 'format'],
    excerpt: ['markdown', 'project', 'section', 'section-at', 'strict', 'avoid-terms', 'avoid-project', 'format', 'out'],
    outline: ['preset', 'client', 'agency', 'out'],
    change: ['client', 'agency', 'item', 'impact', 'fee', 'avoid-terms', 'avoid-project'],
@@ -211,8 +239,7 @@ try {
  const sections = (side: 'before' | 'after' | 'reference') => {
    try {
      const draft = inputDraft(side === 'reference' ? 'require-from-' : `${side}-`);
-     if (!draft.trim() || draft.includes('\0')) throw new Error('Choose a nonblank text draft');
-     return draftSections(draft);
+     return namedSections(draft);
    } catch (error) {
      throw new Error(`Check the ${side} draft. ${error instanceof Error ? error.message : 'Cannot read draft'}`);
    }
@@ -254,6 +281,12 @@ try {
    if (format === 'json') write(JSON.stringify({questions}) + '\n');
    else if (!questions.length) console.error('No open questions for these topics.');
    else write(questions.map(({question}, i) => `${i + 1}. ${question}\n`).join(''));
+ }
+ else if (command === 'sections') {
+   const format = flags.format ?? 'text';
+   if (format !== 'text' && format !== 'json') throw new Error('Use --format text or json');
+   const list = sectionList(inputDraft());
+   write(format === 'json' ? JSON.stringify({sections: list}) + '\n' : sectionListText(list));
  }
  else if (command === 'export' || command === 'excerpt') {
    const format = flags.format ?? 'md';

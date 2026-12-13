@@ -502,7 +502,26 @@ node dist/cli.js excerpt --project scopefirst-project.json --section 'Included w
 
 Repeat `--section` for each complete `##` heading title, without the hashes. Matching ignores case and surrounding spaces. Sections stay in draft order. As in the offline picker, each includes its subsections and fenced examples up to but excluding the next `#` or `##` heading. Review the selected text for private details before sharing it.
 
-If `--section Timing` finds headings on lines 2 and 10, check which schedule you want. To include only the second schedule alongside the deliverables, use the line number and title together.
+To find the right heading without printing the section contents, run `sections`. For a saved project, line numbers refer to the edited draft inside the file.
+
+```sh
+node dist/cli.js sections --markdown scope.md
+node dist/cli.js sections --project scopefirst-project.json --format json
+```
+
+For example, a draft with two schedules might show these ranges.
+
+```text
+Lines 2–3 — "Timing" (repeated)
+Lines 5–9 — "Deliverables"
+Lines 10–11 — "TIMING" (repeated)
+```
+
+Each range starts at the heading and ends at the last nonblank line of the excerpt. Headings inside fenced examples are skipped. The report includes heading titles, which may contain private details.
+
+JSON output has a `sections` array in draft order. Each entry contains `line`, `lastLine`, `title` and `repeated`. A draft with no named sections gives an empty array.
+
+To include only the second schedule alongside the deliverables, pass its first line and title together.
 
 ```sh
 node dist/cli.js excerpt --markdown scope.md --section-at 10 Timing --section Deliverables
