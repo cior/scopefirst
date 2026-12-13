@@ -313,6 +313,21 @@ The check looks for literal substrings anywhere on a single draft line, includin
 
 Use up to 100 distinct phrases in a file up to 2 MiB. Blank lines are skipped and duplicates use the first line number. An empty or invalid list stops the review with exit code 2.
 
+#### Stop an export if a phrase matches
+
+Pass the same list to `export` or `excerpt` to check the Markdown before printing it, saving it or turning it into HTML.
+
+```sh
+node dist/cli.js export --project scopefirst-project.json --avoid-terms terms.txt --out scope.md
+node dist/cli.js excerpt --project scopefirst-project.json --section Deliverables --avoid-terms terms.txt --format html --out handoff.html
+```
+
+For example, an old client name in **Budget** blocks the full export but leaves a **Deliverables** excerpt available if that section has no matches. Only the selected text counts. Intake answers and change notes outside the draft have no effect.
+
+On the first match, the command exits with code 1, leaves standard output empty and creates no file with `--out`. Standard error gives the line in the original draft and the matching list line numbers. An invalid list stops the command with code 2. Use `--out` to keep existing files intact because shell redirection can truncate a file before the command starts.
+
+The [matching limits](#catch-an-old-client-name-before-sharing) still apply. Review the result yourself, especially when formatting splits a name. Without `--avoid-terms`, both commands skip this check.
+
 ### Check for missing or repeated headings
 
 If you delete the whole revision cap section, the empty-section check has no heading to flag. Tell `review` which sections you expect to appear exactly once.

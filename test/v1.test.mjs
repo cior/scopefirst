@@ -2768,6 +2768,58 @@ test('CLI excerpt rejects incomplete or ambiguous selections without leaking a p
   assert.match(run('export', '--project', input, ...work).stderr, /Invalid option/);
 });
 
+test('CLI excerpt checks only selected sections and blocks a late match before any output', t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-checked-excerpt-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const input = path.join(temp, 'scope.md');
+  const terms = path.join(temp, 'terms.txt');
+  const output = path.join(temp, 'selection.html');
+  const draft = ['## Work', 'First page', '## Timing', 'Old studio', '## Timing', 'Friday',
+    '## Example', '~~~', 'OLD   Studio [label]', '~~~'].join('\r\n');
+  fs.writeFileSync(input, draft);
+  fs.writeFileSync(terms, 'Old studio\n\n[label]');
+  const args = ['excerpt', '--markdown', input, '--section-at', '5', 'Timing', '--section', 'Work', '--avoid-terms', terms];
+  const clean = run(...args);
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.equal(clean.stdout, '## Work\nFirst page\n\n## Timing\nFriday');
+  for (const extra of [[], ['--format', 'html', '--out', output]]) {
+    const blocked = run(...args, '--section', 'Example', ...extra);
+    assert.equal(blocked.status, 1);
+    assert.equal(blocked.stdout, '');
+    assert.match(blocked.stderr, /Line 9 — Matches --avoid-terms lines 1, 3/);
+    assert.doesNotMatch(blocked.stderr, /studio|label|page|friday/i);
+    assert.equal(fs.existsSync(output), false);
+  }
+  assert.equal(fs.readFileSync(input, 'utf8'), draft);
+});
+
+test('CLI export checks the edited draft only and refuses an unusable phrase list', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-checked-export-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const input = path.join(temp, 'project.json');
+  const terms = path.join(temp, 'terms.txt');
+  const output = path.join(temp, 'scope.md');
+  const project = JSON.parse((await projectFiles(await openUi(t, true)).save()).text);
+  project.fields.change = 'Private note';
+  project.draft = '# Plan\n## Old\\_name\nTBD';
+  fs.writeFileSync(input, JSON.stringify(project));
+  const args = ['export', '--project', input, '--avoid-terms', terms];
+  fs.writeFileSync(terms, 'Private note\nOld_name');
+  const blocked = run(...args, '--format', 'html');
+  assert.equal(blocked.status, 1);
+  assert.equal(blocked.stdout, '');
+  assert.match(blocked.stderr, /Line 2 — Matches --avoid-terms line 2/);
+  assert.doesNotMatch(blocked.stderr, /Private|Old|Plan|TBD/);
+  fs.writeFileSync(terms, 'Private note');
+  assert.equal(run(...args, '--format', 'html').stdout, renderHtml(project.draft));
+  fs.writeFileSync(terms, '\n');
+  const invalid = run(...args, '--out', output);
+  assert.equal(invalid.status, 2);
+  assert.equal(invalid.stdout, '');
+  assert.match(invalid.stderr, /at least one phrase/);
+  assert.equal(fs.existsSync(output), false);
+});
+
 test('CLI export matches both page downloads after edits without restoring private details', async t => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-export-'));
   t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
