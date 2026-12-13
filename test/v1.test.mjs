@@ -2004,6 +2004,67 @@ for (const standalone of [false, true]) {
     assert.match(get('question-status').textContent, /All ten/);
   });
 
+  test(`${page} copies a numbered subset of questions without disturbing edited work`, async t => {
+    const ui = await openUi(t, standalone);
+    const {window, get, fill} = ui;
+    const {save, open} = projectFiles(ui);
+    for (const [key, value] of Object.entries({...sample, price: 'TBD'})) fill(key, value);
+    get('form').requestSubmit();
+    fill('scope-output', 'Edited draft');
+    const saved = await save();
+    const output = get('question-output');
+    const original = output.value;
+    const picker = get('question-picker');
+    picker.closest('.questions').open = picker.open = true;
+    const boxes = [...get('question-options').querySelectorAll('input')].filter(box => !box.parentElement.hidden);
+    assert.equal(boxes.length, 4);
+    const copied = [];
+    Object.defineProperty(window.navigator, 'clipboard', {value: {writeText: async text => copied.push(text)}});
+    get('clear-questions').click();
+    assert.equal(output.value, '');
+    assert.ok(output.hidden && get('copy-questions').hidden);
+    assert.match(get('question-status').textContent, /Choose at least one/);
+    get('copy-questions').click();
+    boxes[1].click();
+    boxes[0].click();
+    const expected = '1. What files or finished work do you need at handoff?\n2. Which deadlines or milestones should we plan around?';
+    assert.equal(output.value, expected);
+    assert.equal(get('question-count').textContent, '4 open');
+    assert.equal(get('question-selection').textContent, '2 selected');
+    get('copy-questions').click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(copied, [expected]);
+    assert.equal(get('scope-output').value, 'Edited draft');
+    assert.ok(!get('results').hidden && get('previous').hidden);
+    assert.equal((await save()).text, saved.text);
+    await open(saved.text);
+    get('replace-project').click();
+    assert.equal(output.value, original);
+    assert.ok(!picker.open);
+  });
+
+  test(`${page} keeps newly opened topics out of a custom question list`, async t => {
+    const {get, fill} = await openUi(t, standalone);
+    const output = get('question-output');
+    const budget = [...get('question-options').querySelectorAll('label')]
+      .find(label => label.textContent.includes('budget')).querySelector('input');
+    budget.click();
+    fill('goal', 'Show hours');
+    fill('goal', '');
+    assert.doesNotMatch(output.value, /budget|Who is this project for/);
+    assert.match(output.value, /^1\. What work should we include/);
+    assert.equal(get('question-selection').textContent, '8 selected');
+    get('all-questions').click();
+    fill('price', 'Fixed');
+    assert.ok(!budget.checked && budget.parentElement.hidden);
+    fill('price', 'TBC');
+    assert.ok(budget.checked && !budget.parentElement.hidden);
+    get('clear-questions').click();
+    fill('client', 'Another sample');
+    assert.equal(output.value.split('\n').length, 10);
+    assert.equal(get('question-selection').textContent, 'All open');
+  });
+
   test(`${page} describes the privacy of project files beside Save project`, async t => {
     const {get} = await openUi(t, standalone);
     const button = get('save-project');

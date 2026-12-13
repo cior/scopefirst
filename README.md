@@ -192,6 +192,12 @@ Open **Client questions** before creating a scope. The list updates as you type,
 
 The page checks ten intake topics for blanks and whole-field placeholders such as `TBD`, `TBC` and `To be agreed`. Use `N/A` for a topic that doesn't apply. The check cannot judge whether an answer is sufficient. Review the questions before sharing them.
 
+### Ask different people different questions
+
+To ask a designer about materials and deadlines while saving the budget question for the client, open **Client questions → Choose questions**. Choose **Clear selection**, check the two questions you want, review the numbered preview and choose **Copy questions**. The open count still includes every unanswered topic.
+
+By default, the list includes all open questions. Once you customize it, answered questions drop out and newly opened questions stay unchecked. Choose **Use all open questions** to return to the default. Changing the client, studio or project name, replacing the project or reloading the page also restores the default. Selections stay out of saved projects and scope exports.
+
 ## CLI
 
 ### Compare two scopes by section

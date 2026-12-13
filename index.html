@@ -49,7 +49,14 @@
 </div>
 <details class="questions">
   <summary>Client questions <span id="question-count"></span></summary>
-  <p class="muted" id="question-hint">Review these questions about open details before sharing. Your answers stay out of this list.</p>
+  <p class="muted" id="question-hint">Review the numbered list before copying. Your answers stay out of it.</p>
+  <details id="question-picker">
+    <summary>Choose questions <span id="question-selection"></span></summary>
+    <p class="muted">Once you customize the list, new questions stay unchecked until you select them.</p>
+    <button type="button" class="secondary" id="all-questions">Use all open questions</button>
+    <button type="button" class="link" id="clear-questions">Clear selection</button>
+    <div id="question-options"></div>
+  </details>
   <textarea id="question-output" class="output" aria-label="Client questions" readonly></textarea>
   <button type="button" id="copy-questions" class="secondary">Copy questions</button>
   <p id="question-status" role="status"></p>

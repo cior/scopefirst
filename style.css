@@ -7,6 +7,9 @@
 .questions summary span{color:#4d6a53;font-size:11px}
 .questions .muted,#question-status{color:#455a4b;margin:8px 0;font-size:12px}
 .questions .output{margin-bottom:10px}
+#question-picker:not([open])>summary:before{content:'+ '}
+#question-options label{display:flex;align-items:flex-start;gap:8px;font-size:13px;font-weight:500;line-height:1.45;margin:10px 0;cursor:pointer}
+#question-options input{width:auto;flex:none;margin:3px 0 0;accent-color:#294c3d}
 #question-status:empty{display:none}
 .projects{background:#fff;border:1px solid #e5e7df;border-radius:12px;padding:10px 20px;margin-bottom:18px}
 .projects summary{font-size:13px}

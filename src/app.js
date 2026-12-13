@@ -25,21 +25,54 @@
   for (const id of ['included', 'deliverables', 'excluded']) {
     get(id).addEventListener('input', updateOverlap);
   }
-  function updateQuestions(force = false) {
-    const questions = Scopebox.intakeQuestions(values());
-    const text = questions.map((q, i) => `${i + 1}. ${q}`).join('\n');
-    if (!force && get('question-count').textContent && get('question-output').value === text) return;
-    const empty = questions.length === 0;
-    get('question-count').textContent = `${questions.length} open`;
-    get('question-hint').hidden = empty;
-    get('question-output').hidden = empty;
-    get('copy-questions').hidden = empty;
-    get('question-output').value = text;
-    get('question-status').textContent = empty ? 'All ten topics have entries. Review the details together.' : '';
+  const questionOutput = get('question-output');
+  const questionPicker = get('question-picker');
+  let useAllQuestions = true;
+  const questionOptions = Scopebox.intakeQuestions({}).map(question => {
+    const label = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    label.append(box, question);
+    get('question-options').append(label);
+    return {question, label, box};
+  });
+  function updateQuestions(reset = false) {
+    if (reset) {
+      useAllQuestions = true;
+      questionPicker.open = false;
+    }
+    const open = new Set(Scopebox.intakeQuestions(values()));
+    const selected = [];
+    for (const {question, label, box} of questionOptions) {
+      label.hidden = !open.has(question);
+      box.checked = !label.hidden && (useAllQuestions || box.checked);
+      if (box.checked) selected.push(question);
+    }
+    get('question-count').textContent = `${open.size} open`;
+    get('question-selection').textContent = useAllQuestions ? 'All open' : `${selected.length} selected`;
+    questionPicker.hidden = get('question-hint').hidden = !open.size;
+    get('copy-questions').hidden = questionOutput.hidden = !selected.length;
+    questionOutput.value = selected.map((q, i) => `${i + 1}. ${q}`).join('\n');
+    get('question-status').textContent = !open.size ? 'All ten topics have entries. Review the details together.'
+      : !selected.length ? 'Choose at least one question to copy.' : '';
   }
   updateQuestions();
-  form.addEventListener('input', () => updateQuestions());
-  get('copy-questions').addEventListener('click', () => copy(get('question-output'), get('question-status')));
+  questionPicker.addEventListener('change', () => {
+    useAllQuestions = false;
+    updateQuestions();
+  });
+  get('all-questions').addEventListener('click', () => {
+    useAllQuestions = true;
+    updateQuestions();
+  });
+  get('clear-questions').addEventListener('click', () => {
+    useAllQuestions = false;
+    for (const {box} of questionOptions) box.checked = false;
+    updateQuestions();
+  });
+  get('copy-questions').addEventListener('click', () => {
+    if (questionOutput.value) copy(questionOutput, get('question-status'));
+  });
   const scopeOutput = get('scope-output');
   function updateDraftReview() {
     clearExcerpt();
@@ -690,7 +723,10 @@
     (get('results').hidden ? form.querySelector('[type=submit]') : scopeOutput).focus();
   });
   form.addEventListener('input', event => {
-    if (identityFields.includes(event.target.id)) {
+    if (questionPicker.contains(event.target)) return;
+    const identityChanged = identityFields.includes(event.target.id);
+    updateQuestions(identityChanged);
+    if (identityChanged) {
       clearPrevious();
       resetRequired();
       markdownCopy = null;
@@ -977,7 +1013,7 @@
     showScope(null);
     resetTemplate();
     updateOverlap();
-    updateQuestions(true);
+    updateQuestions();
     updateUnsaved();
     resetProjectPrompt('Blank answers filled. Review the intake and choose Create scope.');
   });
