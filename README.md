@@ -303,6 +303,19 @@ JSON returns a `changes` array. Each entry has a `kind` (`added`, `removed`, `ed
 
 Exit code `0` means no section changes, `1` means changes or repeated headings and `2` means an input or command error. Use nonblank UTF-8 drafts with closed code fences, up to 100 named sections and 2 MiB per file. At least one draft must have a named section.
 
+#### Compare a saved draft with its intake
+
+If you changed the revision cap by hand, use the same project file on both sides to check the edit.
+
+```sh
+node dist/cli.js compare --before-intake project.json --after-project project.json --section 'Revision cap'
+node dist/cli.js compare --before-intake project.json --after-markdown revised.md --format json
+```
+
+The first command compares what **Create scope** would generate now with the saved draft. An **Edited** result means the two sections differ. The before line points into the regenerated outline and the after line points into the saved draft. Neither number refers to the JSON file.
+
+Use `--before-intake` or `--after-intake` on either side of a comparison. Each uses the answers in that file and ignores its draft and change notes. A project saved before creating a draft works if it has the required client, studio, project, goal and included work. Incomplete answers that prevent generation give exit code 2. To check against the exact wording you sent earlier, use the saved Markdown or draft from that time.
+
 #### Check only the sections you care about
 
 To see whether a schedule or deliverable changed while ignoring edits to the budget, name the sections to compare.

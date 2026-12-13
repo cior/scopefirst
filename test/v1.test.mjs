@@ -3800,6 +3800,65 @@ test('CLI compare reports only section kinds and lines across Markdown and proje
   assert.match(run('compare', '--before-markdown', project, '--after-markdown', md).stderr, /--before-project/);
 });
 
+test('CLI compare regenerates the intake and locates edits in the same saved project', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-intake-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const project = path.join(temp, 'project.json');
+  const ui = await openUi(t, true);
+  const {save} = projectFiles(ui);
+  for (const [id, value] of Object.entries({...sample, ...intake, change: 'Private note'})) ui.fill(id, value);
+  ui.get('form').requestSubmit();
+  const original = ui.get('scope-output').value;
+  const line = original.split('\n').indexOf('## Revision cap') + 1;
+  assert.ok(line > 0);
+  ui.fill('scope-output', original.replace('Two rounds', 'Three rounds').replace('- Home page', '- Home page\n- Private addition'));
+  const saved = (await save()).text;
+  fs.writeFileSync(project, saved);
+  const args = ['compare', '--before-intake', project, '--after-project', project];
+  const result = run(...args, '--section', 'Revision cap', '--format', 'json');
+  assert.equal(result.status, 1, result.stderr);
+  assert.equal(result.stderr, '');
+  assert.deepEqual(JSON.parse(result.stdout), {changes: [{kind: 'edited', before: [line], after: [line + 1]}]});
+  const reverse = run('compare', '--before-project', project, '--after-intake', project);
+  assert.equal(reverse.status, 1, reverse.stderr);
+  assert.ok(reverse.stdout.includes(`Edited — before line ${line + 1} → after line ${line}`));
+  assert.doesNotMatch(reverse.stdout + reverse.stderr, /Private|Acme|Northwind|Revision|rounds/i);
+  assert.equal(run(...args, '--section', 'Timing').status, 0);
+  assert.equal(fs.readFileSync(project, 'utf8'), saved);
+});
+
+test('CLI compare accepts draftless intakes, ignores change notes and rejects ambiguous or incomplete inputs', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-answers-'));
+  t.after(() => fs.rmSync(temp, {recursive: true, force: true}));
+  const project = path.join(temp, 'answers.json');
+  const md = path.join(temp, 'outline.md');
+  const ui = await openUi(t, true);
+  for (const [id, value] of Object.entries({...sample, impact: 'Private'.repeat(1200)})) ui.fill(id, value);
+  const saved = JSON.parse((await projectFiles(ui).save()).text);
+  assert.equal(saved.draft, null);
+  fs.writeFileSync(project, JSON.stringify(saved));
+  fs.writeFileSync(md, scope(sample));
+  const before = ['--before-intake', project];
+  const after = ['--after-markdown', md];
+  const clean = run('compare', ...before, ...after, '--format', 'json');
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.deepEqual(JSON.parse(clean.stdout), {changes: []});
+  for (const extra of [['--before-project', project], ['--before-markdown', md], ['--after-intake', project]]) {
+    const result = run('compare', ...before, ...after, ...extra);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /exactly one/);
+  }
+  saved.fields.goal = '';
+  saved.draft = scope(sample);
+  fs.writeFileSync(project, JSON.stringify(saved));
+  const invalid = run('compare', ...before, ...after);
+  assert.equal(invalid.status, 2);
+  assert.equal(invalid.stdout, '');
+  assert.match(invalid.stderr, /before.*Project goal is required/);
+  assert.doesNotMatch(invalid.stderr, /Private|Acme|Northwind/);
+});
+
 test('CLI compare rejects unmatched or repeated selections without leaking titles or partial results', t => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'scopefirst-selection-'));
   t.after(() => fs.rmSync(temp, {recursive: true, force: true}));

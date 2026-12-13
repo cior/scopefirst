@@ -9,7 +9,8 @@ scopefirst questions --project FILE [--topic NAME ...] [--format text|json] [--o
   Topics: ${topicNames.join(', ')}
 scopefirst export --project FILE [--avoid-terms FILE] [--format md|html] [--out FILE]
 scopefirst excerpt (--markdown FILE | --project FILE) (--section TITLE | --section-at LINE TITLE) ... [--avoid-terms FILE] [--format md|html] [--out FILE]
-scopefirst compare (--before-markdown FILE | --before-project FILE) (--after-markdown FILE | --after-project FILE) [--section TITLE ...] [--format text|json]
+scopefirst compare (--before-markdown FILE | --before-project FILE | --before-intake FILE) (--after-markdown FILE | --after-project FILE | --after-intake FILE) [--section TITLE ...] [--format text|json]
+  Example: scopefirst compare --before-intake project.json --after-project project.json
 scopefirst review (--markdown FILE | --project FILE) [--require-section TITLE ...] [--avoid-terms FILE] [--format text|json]
 scopefirst outline --preset website|webapp|retainer|audit --client NAME --agency NAME [--out FILE]
 scopefirst change --client NAME --agency NAME --item TEXT --impact TEXT [--fee TEXT] [--avoid-terms FILE]
@@ -44,6 +45,12 @@ function readDraft(file: string): string {
   const project = readProject(file);
   if (!project.draft?.trim()) throw new Error('No saved scope. Create a scope and save the project first.');
   return project.draft;
+}
+
+function readIntakeScope(file: string): string {
+  // Like the editor's Create scope action, skip validation of unrelated change notes.
+  const {change, impact, fee, ...answers} = readProject(file).fields;
+  return scope(answers);
 }
 
 function comparisonReport(
@@ -122,7 +129,7 @@ try {
  const allowed: Record<string, string[]> = {
    ui: ['out'],
    questions: ['project', 'topic', 'format', 'out'],
-   compare: ['before-markdown', 'before-project', 'after-markdown', 'after-project', 'section', 'format'],
+   compare: ['before-markdown', 'before-project', 'before-intake', 'after-markdown', 'after-project', 'after-intake', 'section', 'format'],
    review: ['markdown', 'project', 'require-section', 'avoid-terms', 'format'],
    export: ['project', 'avoid-terms', 'format', 'out'],
    excerpt: ['markdown', 'project', 'section', 'section-at', 'avoid-terms', 'format', 'out'],
@@ -163,10 +170,16 @@ try {
  }
  const req=(name:string):string=>{const value=flags[name];if(!value?.trim())throw new Error(`--${name} is required`);return value;};
  const write=(text:string)=>{if(flags.out){fs.writeFileSync(flags.out,text,{flag:'wx',mode:0o600});console.log(`Wrote ${flags.out}`);}else process.stdout.write(text);};
- const inputDraft = (prefix = '') => {
+ const inputDraft = (prefix: '' | 'before-' | 'after-' = '') => {
    const markdown = prefix + 'markdown';
    const project = prefix + 'project';
-   if (!!flags[markdown] === !!flags[project]) throw new Error(`Choose exactly one of --${markdown} or --${project}`);
+   const intake = prefix + 'intake';
+   const options = prefix ? [intake, markdown, project] : [markdown, project];
+   if (options.filter(name => flags[name]).length !== 1) {
+     const extra = prefix ? `--${intake}, ` : '';
+     throw new Error(`Choose exactly one of ${extra}--${markdown} or --${project}`);
+   }
+   if (flags[intake]) return readIntakeScope(req(intake));
    return flags[project] ? readDraft(req(project)) : readMarkdown(req(markdown), project);
  };
  const readTerms = () => flags['avoid-terms'] ? parseAvoidTerms(readText(req('avoid-terms'), 'Term list')) : [];
@@ -207,7 +220,7 @@ try {
    if (format !== 'text' && format !== 'json') throw new Error('Use --format text or json');
    const sections = (side: 'before' | 'after') => {
      try {
-       const draft = inputDraft(side + '-');
+       const draft = inputDraft(`${side}-`);
        if (!draft.trim() || draft.includes('\0')) throw new Error('Choose a nonblank text draft');
        return draftSections(draft);
      } catch (error) {
